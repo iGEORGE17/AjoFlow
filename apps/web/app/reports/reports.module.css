@@ -1,0 +1,68 @@
+.pageHeading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
+.pageHeading h1 { margin: 8px 0 0; color: #18231f; font-size: 25px; font-weight: 650; letter-spacing: -.55px; line-height: 1.2; }
+.pageHeading p { max-width: 620px; margin: 7px 0 0; color: #66736c; font-size: 13px; line-height: 1.5; }
+.previewTag { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; color: #456b56; background: #eaf5ee; font-size: 9px; font-weight: 650; letter-spacing: .25px; text-transform: uppercase; }
+.exportActions { display: flex; align-items: center; gap: 8px; }
+.primaryButton,.secondaryButton { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 8px; padding: 8px 13px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font: inherit; font-size: 10px; font-weight: 600; transition: background-color 120ms ease; }
+.primaryButton { color: #fff; background: #102b25; }
+.primaryButton:hover { background: #1e5142; }
+.secondaryButton { border-color: #d4ddd7; color: #34463b; background: #fff; }
+.secondaryButton:hover { background: #f4f7f5; }
+.primaryButton svg,.secondaryButton svg { width: 14px; height: 14px; }
+.reportControls { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid #e5ebe6; border-radius: 10px; background: #fff; }
+.categoryTabs { display: flex; min-width: 0; align-items: center; gap: 2px; overflow-x: auto; padding: 3px; }
+.categoryTabs button { min-height: 30px; padding: 6px 10px; border: 0; border-radius: 6px; color: #67746c; background: transparent; cursor: pointer; font: inherit; font-size: 9px; font-weight: 550; white-space: nowrap; }
+.categoryTabs button:hover { color: #102b25; background: #f4f7f5; }
+.categoryTabs .tabActive { color: #102b25; background: #e8f6ee; font-weight: 650; }
+.reportControls select { min-width: 165px; min-height: 36px; padding: 0 28px 0 10px; border: 1px solid #d4ddd7; border-radius: 8px; color: #394a40; background: #fff; font: inherit; font-size: 10px; }
+.chartGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.chartCard { display: flex; min-width: 0; min-height: 270px; flex-direction: column; padding: 16px; border: 1px solid #e5ebe6; border-radius: 11px; background: #fff; box-shadow: 0 3px 10px rgb(16 43 37 / 3%); }
+.chartCard > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 9px; }
+.chartCard h2 { margin: 0; color: #26362d; font-size: 12px; font-weight: 650; }
+.chartCard header small { color: #85918a; font-size: 9px; text-align: right; }
+.chart { display: block; width: 100%; height: 170px; margin: 14px 0 9px; overflow: visible; }
+.chartCard > footer { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-top: auto; padding-top: 10px; border-top: 1px solid #edf0ee; }
+.chartCard > footer span { color: #7b8780; font-size: 9px; }
+.chartCard > footer strong { color: #34463b; font-size: 9px; font-weight: 650; text-align: right; }
+.performanceList { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 15px; padding: 18px 1px; }
+.performanceItem { display: flex; flex-direction: column; gap: 7px; }
+.performanceItem > div:first-child { display: flex; justify-content: space-between; gap: 10px; color: #4f5f55; font-size: 10px; }
+.performanceItem > div:first-child strong { color: #34463b; font-variant-numeric: tabular-nums; }
+.progressTrack { height: 8px; overflow: hidden; border-radius: 999px; background: #eff3f0; }
+.progressTrack > span { display: block; height: 100%; border-radius: inherit; background: #1e7650; }
+.performanceItem:nth-child(2) .progressTrack > span { background: #102b25; }
+.performanceItem:nth-child(3) .progressTrack > span { background: #c18e32; }
+.performanceItem small { color: #818d85; font-size: 9px; }
+.payoutReportGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.balanceList { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 8px; padding: 16px 0; }
+.balanceList > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border: 1px solid #edf0ee; border-radius: 8px; }
+.balanceList > div > span { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.balanceList strong { overflow: hidden; color: #34463b; font-size: 10px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.balanceList small { color: #7e8a82; font-size: 9px; line-height: 1.4; }
+.balanceList b { flex: 0 0 auto; color: #8b651c; font-size: 10px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.statementCard { overflow: hidden; border: 1px solid #e5ebe6; border-radius: 11px; background: #fff; box-shadow: 0 3px 10px rgb(16 43 37 / 3%); }
+.statementCard > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px; border-bottom: 1px solid #e9eeea; }
+.statementCard > header h2 { margin: 0; color: #26362d; font-size: 13px; font-weight: 650; }
+.statementCard > header p { margin: 4px 0 0; color: #7b8780; font-size: 10px; }
+.statementCard > header > span { padding: 5px 8px; border-radius: 6px; color: #5e6e64; background: #f4f7f5; font-size: 9px; white-space: nowrap; }
+.tableScroll { overflow-x: auto; }
+.statementCard table { width: 100%; min-width: 680px; border-collapse: collapse; text-align: left; }
+.statementCard th { padding: 11px 13px; border-bottom: 1px solid #e5ebe6; color: #6f7b74; background: #f7f9f7; font-size: 9px; font-weight: 650; white-space: nowrap; }
+.statementCard td { padding: 13px; border-bottom: 1px solid #edf0ee; color: #637067; font-size: 10px; white-space: nowrap; }
+.statementCard tbody tr:last-child td { border-bottom: 0; }
+.statementCard td strong { color: #34463b; font-weight: 650; }
+.statementCard .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.statementAction { padding: 4px 0; border: 0; color: #1e5142; background: transparent; cursor: pointer; font: inherit; font-size: 10px; font-weight: 650; }
+.statementAction:hover { text-decoration: underline; }
+.previewNote { display: flex; align-items: center; gap: 7px; margin: -4px 0 0; color: #7b8780; font-size: 9px; }
+.previewNote svg { width: 13px; height: 13px; color: #718078; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 13px; border: 1px solid #dbe9df; border-radius: 8px; color: #315342; background: #edf7f0; font-size: 11px; }
+.notice button { display: grid; width: 23px; height: 23px; flex: 0 0 auto; place-items: center; border: 0; color: inherit; background: transparent; cursor: pointer; }
+.notice button svg { width: 14px; height: 14px; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); }
+.pageHeading button:focus-visible,.reportControls button:focus-visible,.reportControls select:focus-visible,.statementCard button:focus-visible { outline: 3px solid rgb(30 81 66 / 30%); outline-offset: 2px; }
+
+@media (max-width: 900px) { .chartGrid,.payoutReportGrid { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 760px) { .reportControls { align-items: stretch; flex-direction: column; } .categoryTabs { max-width: 100%; } .reportControls select { width: 100%; } }
+@media (max-width: 560px) { .pageHeading { align-items: stretch; flex-direction: column; } .pageHeading h1 { font-size: 22px; } .exportActions { width: 100%; } .exportActions button { flex: 1; } .chartCard { min-height: 250px; padding: 13px; } .chart { height: 155px; } .chartCard > footer { align-items: flex-start; flex-direction: column; } .chartCard > footer strong { text-align: left; } .statementCard > header { align-items: flex-start; flex-direction: column; } }
+@media print { .reportControls,.exportActions,.notice { display: none !important; } .chartGrid,.payoutReportGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } .chartCard,.statementCard { break-inside: avoid; box-shadow: none; } }

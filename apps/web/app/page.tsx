@@ -1,0 +1,564 @@
+"use client";
+
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import {
+  FiArrowLeft,
+  FiArrowRight,
+  FiBriefcase,
+  FiEye,
+  FiEyeOff,
+  FiLayers,
+  FiLock,
+  FiMail,
+  FiPhone,
+  FiShield,
+  FiUser,
+} from "react-icons/fi";
+import { FaApple } from "react-icons/fa";
+import { FcGoogle } from "react-icons/fc";
+import styles from "./page.module.css";
+
+type AuthView = "login" | "register" | "forgot" | "reset" | "verify";
+
+type FieldProps = {
+  id: string;
+  label: string;
+  type?: string;
+  placeholder?: string;
+  autoComplete?: string;
+  icon?: ReactNode;
+  trailing?: ReactNode;
+  hint?: string;
+};
+
+type ApiResponse<T> = {
+  success?: boolean;
+  data?: T;
+  error?: {
+    message?: string;
+  };
+  message?: string;
+};
+
+type BusinessAccess = {
+  membershipRole: "owner" | "admin" | "staff" | "viewer";
+};
+
+type GroupMembership = {
+  groupId: string;
+  role: "member" | "organizer";
+};
+
+async function postApi<T>(path: string, payload: unknown): Promise<T> {
+  const response = await fetch(`/api/v1/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(payload),
+  });
+  const result = (await response.json()) as ApiResponse<T>;
+  if (!response.ok || result.success === false) {
+    throw new Error(
+      result.error?.message ??
+        result.message ??
+        `Request failed with HTTP ${response.status}`,
+    );
+  }
+  if (result.data === undefined) {
+    throw new Error("The server returned an invalid response.");
+  }
+  return result.data;
+}
+
+function Field({
+  id,
+  label,
+  type = "text",
+  placeholder,
+  autoComplete,
+  icon,
+  trailing,
+  hint,
+}: FieldProps) {
+  return (
+    <label className={styles.field} htmlFor={id}>
+      <span className={styles.fieldLabel}>{label}</span>
+      <span className={styles.inputWrap}>
+        {icon && <span className={styles.leadingIcon}>{icon}</span>}
+        <input
+          className={`${styles.input} ${icon ? styles.inputWithIcon : ""} ${trailing ? styles.inputWithTrailing : ""}`}
+          id={id}
+          name={id}
+          type={type}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          required
+          aria-describedby={hint ? `${id}-hint` : undefined}
+        />
+        {trailing}
+      </span>
+      {hint && (
+        <span className={styles.fieldHint} id={`${id}-hint`}>
+          {hint}
+        </span>
+      )}
+    </label>
+  );
+}
+
+async function getApi<T>(path: string): Promise<T> {
+  const response = await fetch(`/api/v1/${path}`, {
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  const result = (await response.json()) as ApiResponse<T>;
+  if (!response.ok || result.success !== true || result.data === undefined) {
+    throw new Error(
+      result.error?.message ??
+        result.message ??
+        `Request failed with HTTP ${response.status}`,
+    );
+  }
+  return result.data;
+}
+
+export default function Home() {
+  const router = useRouter();
+  const [view, setView] = useState<AuthView>("login");
+  const [showPassword, setShowPassword] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  function changeView(nextView: AuthView) {
+    setView(nextView);
+    setNotice("");
+    setShowPassword(false);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSubmitting) return;
+    setNotice("");
+
+    if (view === "forgot") {
+      setNotice("Password recovery is not connected yet.");
+      return;
+    }
+    if (view === "reset" || view === "verify") {
+      setNotice("Account verification and password reset are not connected yet.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const formData = new FormData(event.currentTarget);
+      if (view === "login") {
+        await postApi("auth/login", {
+          identifier: String(formData.get("identifier") ?? "").trim(),
+          password: String(formData.get("password") ?? ""),
+        });
+        const [groups, memberships, businesses] = await Promise.all([
+          getApi<Array<{ id: string }>>("groups"),
+          getApi<GroupMembership[]>("groups/memberships"),
+          getApi<BusinessAccess[]>("businesses"),
+        ]);
+        const isGroupMember = memberships.some(
+          (membership) => membership.role === "member",
+        );
+        const isOrganizer =
+          memberships.some((membership) => membership.role === "organizer") ||
+          businesses.some((business) =>
+            ["owner", "admin", "staff"].includes(business.membershipRole),
+          );
+        const destination =
+          isGroupMember || (groups.length > 0 && !isOrganizer)
+            ? "/member-portal"
+            : "/dashboard";
+        router.replace(destination);
+        router.refresh();
+        return;
+      }
+
+      await postApi("auth/register", {
+        fullName: String(formData.get("full-name") ?? "").trim(),
+        email: String(formData.get("register-email") ?? "").trim(),
+        phone: String(formData.get("phone") ?? "").replace(/\s+/g, ""),
+        password: String(formData.get("register-password") ?? ""),
+      });
+
+      try {
+        await postApi("businesses", {
+          name: String(formData.get("group-name") ?? "").trim(),
+          businessType: "savings_group",
+        });
+      } catch (error) {
+        setView("login");
+        setNotice(
+          `Your account was created, but workspace setup failed: ${
+            error instanceof Error ? error.message : "unknown error"
+          } Sign in to continue.`,
+        );
+        return;
+      }
+
+      router.replace("/welcome");
+      router.refresh();
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Unable to complete the request.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function handleSocialSignIn(provider: string) {
+    setNotice(`${provider} sign-in is not available yet.`);
+  }
+
+  return (
+    <main className={styles.authLayout}>
+      <aside className={styles.brandPanel}>
+        <div className={styles.brand}>
+          <span className={styles.brandMark}>
+            <FiLayers aria-hidden="true" />
+          </span>
+          <span className={styles.brandText}>
+            <span className={styles.brandName}>AjoFlow</span>
+            <span className={styles.brandTagline}>Your contributions. Organized.</span>
+          </span>
+        </div>
+
+        <div className={styles.brandCopy}>
+          <h1>Bring clarity to every contribution.</h1>
+          <p>
+            Manage Ajo, Esusu, and cooperative thrift groups with transparent
+            payment tracking, rotating payout schedules, and instant member
+            receipts.
+          </p>
+
+          <div className={styles.brandStats}>
+            <div className={styles.stat}>
+              <strong>Clear records</strong>
+              <span>See contributions and balances in one place.</span>
+            </div>
+            <div className={styles.stat}>
+              <strong>Fair schedules</strong>
+              <span>Keep every rotating payout date visible.</span>
+            </div>
+          </div>
+        </div>
+
+        <p className={styles.brandFootnote}>
+          <FiShield aria-hidden="true" />
+          <span>
+            Keep contributions visible and payout schedules clear for every
+            member.
+          </span>
+        </p>
+      </aside>
+
+      <section className={styles.formPanel} aria-label="Account access">
+        <div className={styles.authCard}>
+          {notice && (
+            <p className={styles.notice} role="status" aria-live="polite">
+              {notice}
+            </p>
+          )}
+
+          {view === "login" && (
+            <section className={styles.authView} aria-labelledby="login-title">
+              <header className={styles.viewHeader}>
+                <h2 id="login-title">Welcome back</h2>
+                <p>Sign in to your AjoFlow organizer workspace.</p>
+              </header>
+
+              <div className={styles.socialButtons}>
+                <button
+                  className={styles.socialButton}
+                  type="button"
+                  onClick={() => handleSocialSignIn("Google")}
+                >
+                  <FcGoogle aria-hidden="true" />
+                  <span>Continue with Google</span>
+                </button>
+                <button
+                  className={styles.socialButton}
+                  type="button"
+                  onClick={() => handleSocialSignIn("Apple")}
+                >
+                  <FaApple aria-hidden="true" />
+                  <span>Continue with Apple</span>
+                </button>
+              </div>
+
+              <div className={styles.divider}>
+                <span>or continue with email</span>
+              </div>
+
+              <form className={styles.form} onSubmit={handleSubmit} encType="application/x-www-form-urlencoded" >
+                <Field
+                  id="identifier"
+                  label="Email address or phone number"
+                  placeholder="you@business.ng or +234..."
+                  autoComplete="username"
+                  icon={<FiMail aria-hidden="true" />}
+                />
+
+                <div className={styles.passwordField}>
+                  <div className={styles.passwordLabelRow}>
+                    <label className={styles.fieldLabel} htmlFor="password">
+                      Password
+                    </label>
+                    <button
+                      className={styles.textButton}
+                      type="button"
+                      onClick={() => changeView("forgot")}
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <span className={styles.inputWrap}>
+                    <span className={styles.leadingIcon}>
+                      <FiLock aria-hidden="true" />
+                    </span>
+                    <input
+                      className={`${styles.input} ${styles.inputWithIcon} ${styles.inputWithTrailing}`}
+                      id="password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Enter your password"
+                      autoComplete="current-password"
+                      required
+                    />
+                    <button
+                      className={styles.trailingButton}
+                      type="button"
+                      onClick={() => setShowPassword((current) => !current)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? (
+                        <FiEyeOff aria-hidden="true" />
+                      ) : (
+                        <FiEye aria-hidden="true" />
+                      )}
+                    </button>
+                  </span>
+                </div>
+
+                <label className={styles.checkboxRow}>
+                  <input type="checkbox" name="remember" />
+                  <span>Keep me signed in for 30 days</span>
+                </label>
+
+                <button className={styles.primaryButton} type="submit" disabled={isSubmitting}>
+                  <span>{isSubmitting ? "Signing in..." : "Sign in to workspace"}</span>
+                  <FiArrowRight aria-hidden="true" />
+                </button>
+              </form>
+
+              <p className={styles.switchPrompt}>
+                New organizer?{" "}
+                <button
+                  className={styles.inlineButton}
+                  type="button"
+                  onClick={() => changeView("register")}
+                >
+                  Create an AjoFlow account
+                </button>
+              </p>
+            </section>
+          )}
+
+          {view === "register" && (
+            <section className={styles.authView} aria-labelledby="register-title">
+              <button
+                className={styles.backButton}
+                type="button"
+                onClick={() => changeView("login")}
+              >
+                <FiArrowLeft aria-hidden="true" />
+                Back to sign in
+              </button>
+              <header className={styles.viewHeader}>
+                <h2 id="register-title">Create organizer account</h2>
+                <p>Start organizing your savings groups in minutes.</p>
+              </header>
+
+              <form className={styles.form} onSubmit={handleSubmit}>
+                <Field
+                  id="full-name"
+                  label="Full name"
+                  placeholder="e.g. George Okonkwo"
+                  autoComplete="name"
+                  icon={<FiUser aria-hidden="true" />}
+                />
+                <Field
+                  id="group-name"
+                  label="Business or group name"
+                  placeholder="e.g. Lagos Thrift Hub"
+                  icon={<FiBriefcase aria-hidden="true" />}
+                />
+                <Field
+                  id="phone"
+                  label="Phone number (Nigeria)"
+                  type="tel"
+                  placeholder="+234 803 456 7890"
+                  autoComplete="tel"
+                  icon={<FiPhone aria-hidden="true" />}
+                />
+                <Field
+                  id="register-email"
+                  label="Email address"
+                  type="email"
+                  placeholder="you@business.ng"
+                  autoComplete="email"
+                  icon={<FiMail aria-hidden="true" />}
+                />
+                <Field
+                  id="register-password"
+                  label="Create password"
+                  type="password"
+                  placeholder="Minimum 8 characters"
+                  autoComplete="new-password"
+                  hint="Use at least 8 characters."
+                />
+                <button className={styles.primaryButton} type="submit" disabled={isSubmitting}>
+                  <span>{isSubmitting ? "Creating account..." : "Create account"}</span>
+                  <FiArrowRight aria-hidden="true" />
+                </button>
+              </form>
+            </section>
+          )}
+
+          {view === "forgot" && (
+            <section className={styles.authView} aria-labelledby="forgot-title">
+              <button
+                className={styles.backButton}
+                type="button"
+                onClick={() => changeView("login")}
+              >
+                <FiArrowLeft aria-hidden="true" />
+                Back to sign in
+              </button>
+              <header className={styles.viewHeader}>
+                <h2 id="forgot-title">Reset your password</h2>
+                <p>
+                  Enter your registered email to start the password recovery
+                  process.
+                </p>
+              </header>
+              <form className={styles.form} onSubmit={handleSubmit}>
+                <Field
+                  id="recovery-email"
+                  label="Email address"
+                  type="email"
+                  placeholder="you@business.ng"
+                  autoComplete="email"
+                  icon={<FiMail aria-hidden="true" />}
+                />
+                <button className={styles.primaryButton} type="submit">
+                  <span>Continue</span>
+                  <FiArrowRight aria-hidden="true" />
+                </button>
+              </form>
+            </section>
+          )}
+
+          {view === "reset" && (
+            <section className={styles.authView} aria-labelledby="reset-title">
+              <button
+                className={styles.backButton}
+                type="button"
+                onClick={() => changeView("login")}
+              >
+                <FiArrowLeft aria-hidden="true" />
+                Back to sign in
+              </button>
+              <header className={styles.viewHeader}>
+                <h2 id="reset-title">Set a new password</h2>
+                <p>Choose a strong password for your organizer account.</p>
+              </header>
+              <form className={styles.form} onSubmit={handleSubmit}>
+                <Field
+                  id="new-password"
+                  label="New password"
+                  type="password"
+                  placeholder="Minimum 8 characters"
+                  autoComplete="new-password"
+                />
+                <Field
+                  id="confirm-password"
+                  label="Confirm new password"
+                  type="password"
+                  placeholder="Re-enter your password"
+                  autoComplete="new-password"
+                />
+                <button className={styles.primaryButton} type="submit">
+                  <span>Update password</span>
+                  <FiArrowRight aria-hidden="true" />
+                </button>
+              </form>
+            </section>
+          )}
+
+          {view === "verify" && (
+            <section className={styles.authView} aria-labelledby="verify-title">
+              <button
+                className={styles.backButton}
+                type="button"
+                onClick={() => changeView("register")}
+              >
+                <FiArrowLeft aria-hidden="true" />
+                Back to account details
+              </button>
+              <header className={styles.viewHeader}>
+                <h2 id="verify-title">Verify your phone and email</h2>
+                <p>Enter the 6-digit verification code to continue.</p>
+              </header>
+              <form className={styles.form} onSubmit={handleSubmit}>
+                <div
+                  className={styles.codeFields}
+                  role="group"
+                  aria-label="Verification code"
+                >
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <input
+                      key={index}
+                      aria-label={`Digit ${index + 1}`}
+                      autoComplete={index === 0 ? "one-time-code" : "off"}
+                      inputMode="numeric"
+                      maxLength={1}
+                      pattern="[0-9]*"
+                      type="text"
+                    />
+                  ))}
+                </div>
+                <button className={styles.primaryButton} type="submit">
+                  <span>Verify and continue</span>
+                  <FiArrowRight aria-hidden="true" />
+                </button>
+                <button
+                  className={styles.textButton}
+                  type="button"
+                  onClick={() => setNotice("No verification code was sent.")}
+                >
+                  Resend code
+                </button>
+              </form>
+            </section>
+          )}
+
+          <footer className={styles.cardFooter}>
+            <FiShield aria-hidden="true" />
+            <span>Your account details are protected.</span>
+          </footer>
+        </div>
+        <p className={styles.legalNote}>
+          By continuing, you agree to AjoFlow’s terms and privacy policy.
+        </p>
+      </section>
+    </main>
+  );
+}

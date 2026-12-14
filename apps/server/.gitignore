@@ -1,0 +1,22 @@
+# dependencies
+/node_modules
+
+# build
+/dist
+/dist-test
+/coverage
+
+# misc
+.DS_Store
+*.pem
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# env
+.env*
+
+# typescript
+*.tsbuildinfo
