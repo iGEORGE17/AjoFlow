@@ -115,6 +115,7 @@
 .successSummary svg { width: 15px; height: 15px; color: #35734f; }
 .successSummary span { color: #87928b; font-size: 8px; }
 .successSummary strong { overflow-wrap: anywhere; color: #314238; font-size: 9px; font-weight: 680; }
+.successSummary small { color: #87928b; font-size: 8px; }
 .successActions { display: flex; justify-content: center; gap: 9px; }
 .secondaryButton { border-color: #d7e0d9; color: #3e5146; background: white; }
 .secondaryButton:hover { background: #f4f7f5; }

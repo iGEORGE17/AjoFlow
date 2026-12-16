@@ -52,6 +52,14 @@ type GroupMembership = {
 
 const PENDING_INVITATION_PATH_KEY = "ajoflow_pending_invitation_path";
 
+function hasPendingInvitationPath(): boolean {
+  try {
+    return Boolean(window.sessionStorage.getItem(PENDING_INVITATION_PATH_KEY));
+  } catch {
+    return false;
+  }
+}
+
 function consumePendingInvitationPath(): string | null {
   try {
     const path = window.sessionStorage.getItem(PENDING_INVITATION_PATH_KEY);
@@ -140,12 +148,14 @@ async function getApi<T>(path: string): Promise<T> {
 export default function Home() {
   const router = useRouter();
   const [view, setView] = useState<AuthView>("login");
+  const [isInviteRegistration, setIsInviteRegistration] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   function changeView(nextView: AuthView) {
     setView(nextView);
+    setIsInviteRegistration(nextView === "register" && hasPendingInvitationPath());
     setNotice("");
     setShowPassword(false);
   }
@@ -400,8 +410,8 @@ export default function Home() {
                 Back to sign in
               </button>
               <header className={styles.viewHeader}>
-                <h2 id="register-title">Create organizer account</h2>
-                <p>Start organizing your savings groups in minutes.</p>
+                <h2 id="register-title">{isInviteRegistration ? "Create your member account" : "Create organizer account"}</h2>
+                <p>{isInviteRegistration ? "Create an account to review and join your invited group." : "Start organizing your savings groups in minutes."}</p>
               </header>
 
               <form className={styles.form} onSubmit={handleSubmit}>
@@ -412,12 +422,12 @@ export default function Home() {
                   autoComplete="name"
                   icon={<FiUser aria-hidden="true" />}
                 />
-                <Field
+                {!isInviteRegistration && <Field
                   id="group-name"
                   label="Business or group name"
                   placeholder="e.g. Lagos Thrift Hub"
                   icon={<FiBriefcase aria-hidden="true" />}
-                />
+                />}
                 <Field
                   id="phone"
                   label="Phone number (Nigeria)"
