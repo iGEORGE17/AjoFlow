@@ -10,6 +10,7 @@ import {
   FiUsers,
 } from "react-icons/fi";
 import WorkspaceShell from "../workspace-shell";
+import { EmptyStateStage } from "../empty-state";
 import styles from "./members.module.css";
 import { formatDate, koboToNaira, loadWorkspaceData, type GroupData } from "../../lib/workspace-data";
 
@@ -160,16 +161,16 @@ function Members() {
   return (
     <WorkspaceShell activeSection="Members" onSearchChange={showEmptyState ? undefined : setSearchQuery} searchPlaceholder="Search members, groups..." searchValue={searchQuery}>
       {isLoading ? (
-        <section className={styles.membersEmptyState} aria-live="polite">
+        <EmptyStateStage><section className={styles.membersEmptyState} aria-live="polite">
           <div className={styles.membersEmptyCopy}><h1>Loading members</h1><p>Fetching member records from your groups.</p></div>
-        </section>
+        </section></EmptyStateStage>
       ) : loadError ? (
-        <section className={styles.membersEmptyState} role="alert">
+        <EmptyStateStage><section className={styles.membersEmptyState} role="alert">
           <div className={styles.membersEmptyCopy}><h1>Members could not be loaded</h1><p>{loadError}</p></div>
           <button className={styles.primaryButton} onClick={() => void refreshWorkspaceData()} type="button">Try again</button>
-        </section>
+        </section></EmptyStateStage>
       ) : showEmptyState ? (
-        <section className={styles.membersEmptyState} aria-labelledby="members-empty-title">
+        <EmptyStateStage><section className={styles.membersEmptyState} aria-labelledby="members-empty-title">
           <span className={styles.membersEmptyIcon}><FiUsers aria-hidden="true" /></span>
           <div className={styles.membersEmptyCopy}>
             <h1 id="members-empty-title">No members in your directory yet</h1>
@@ -178,7 +179,7 @@ function Members() {
           <div className={styles.membersEmptyActions}>
             <Link className={styles.primaryButton} href="/groups">View groups</Link>
           </div>
-        </section>
+        </section></EmptyStateStage>
       ) : (
       <>
       <section className={styles.pageHeading}>

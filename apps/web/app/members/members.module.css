@@ -75,7 +75,7 @@
 .emptyState > span svg { width: 20px; height: 20px; }
 .emptyState h3 { margin: 12px 0 4px; color: #26362d; font-size: 13px; }
 .emptyState p { margin: 0; color: #758179; font-size: 11px; }
-.membersEmptyState { display: flex; width: min(100%, 660px); min-height: min(530px, calc(100svh - 170px)); flex-direction: column; align-items: center; justify-content: center; gap: 21px; margin: auto; padding: clamp(26px, 4vw, 42px); border: 1px solid #e5ebe6; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgb(16 43 37 / 4%); text-align: center; }
+.membersEmptyState { display: flex; width: min(100%, 660px); min-height: min(530px, calc(100svh - 170px)); flex-direction: column; align-items: center; justify-content: center; gap: 21px; margin: 0; padding: clamp(26px, 4vw, 42px); border: 1px solid #e5ebe6; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgb(16 43 37 / 4%); text-align: center; }
 .membersEmptyIcon { display: grid; width: 64px; height: 64px; flex: 0 0 auto; place-items: center; border-radius: 50%; color: #102b25; background: #b8e6ce; }
 .membersEmptyIcon svg { width: 29px; height: 29px; }
 .membersEmptyCopy h1 { color: #18231f; font-size: clamp(20px, 2.4vw, 25px); font-weight: 680; letter-spacing: -.55px; line-height: 1.3; }

@@ -20,7 +20,7 @@ export default function EmptyState({
   note,
   compact = false,
 }: EmptyStateProps) {
-  return (
+  const card = (
     <section className={`${styles.emptyState} ${compact ? styles.compact : ""}`}>
       <span className={styles.icon}>{icon}</span>
       <div className={styles.copy}>
@@ -36,4 +36,10 @@ export default function EmptyState({
       {note && <p className={styles.note}>{note}</p>}
     </section>
   );
+
+  return compact ? card : <EmptyStateStage>{card}</EmptyStateStage>;
+}
+
+export function EmptyStateStage({ children }: { children: ReactNode }) {
+  return <div className={styles.stage}>{children}</div>;
 }
