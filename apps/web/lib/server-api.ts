@@ -1,3 +1,5 @@
+import { getServerBaseUrl } from "./server-url";
+
 export interface ServerHealth {
   status: "ok";
   service: string;
@@ -15,17 +17,6 @@ export interface ServerInfo {
 export type ServerHealthResult =
   | { ok: true; data: ServerHealth }
   | { ok: false; error: string };
-
-function getServerBaseUrl(): URL {
-  const configuredUrl = process.env.SERVER_URL;
-  if (configuredUrl) {
-    return new URL(configuredUrl.endsWith("/") ? configuredUrl : `${configuredUrl}/`);
-  }
-  if (process.env.NODE_ENV !== "production") {
-    return new URL("http://localhost:4000/");
-  }
-  throw new Error("Missing required SERVER_URL service binding.");
-}
 
 export async function fetchServerHealth(): Promise<ServerHealthResult> {
   try {

@@ -17,7 +17,7 @@
           "type": "service",
           "service": "server",
           "format": "url",
-          "env": "SERVER_URL"
+          "env": "SERVER_URL_PRODUCTION"
         }
       ]
     }

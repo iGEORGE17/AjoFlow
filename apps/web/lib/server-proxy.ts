@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getServerBaseUrl } from "./server-url";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -26,17 +27,6 @@ type AuthResponseBody = {
   };
   [key: string]: unknown;
 };
-
-function getServerBaseUrl(): URL {
-  const configuredUrl = process.env.SERVER_URL;
-  if (configuredUrl) {
-    return new URL(configuredUrl.endsWith("/") ? configuredUrl : `${configuredUrl}/`);
-  }
-  if (process.env.NODE_ENV !== "production") {
-    return new URL("http://localhost:4000/");
-  }
-  throw new Error("Missing required SERVER_URL service binding.");
-}
 
 function getTokens(body: unknown): { accessToken: string; refreshToken: string } | null {
   if (typeof body !== "object" || body === null || !("data" in body)) return null;
