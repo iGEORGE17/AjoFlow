@@ -16,8 +16,25 @@ const SSL_URL_PARAMS = [
   "uselibpqcompat",
 ];
 
+/**
+ * Parses DATABASE_URL. Never lets the value reach an error: Node's
+ * "Invalid URL" error carries the input, which includes the password, and
+ * would end up in the logs.
+ */
+function parseDatabaseUrl(databaseUrl: string): URL {
+  // Values pasted into dashboards often keep their quotes.
+  const value = databaseUrl.trim().replace(/^(["'])(.*)\1$/, "$2");
+  try {
+    return new URL(value);
+  } catch {
+    throw new Error(
+      "DATABASE_URL is not a valid connection URL. URL-encode special characters in the password (# as %23, / as %2F, ? as %3F, @ as %40) and leave out surrounding quotes.",
+    );
+  }
+}
+
 function stripSslParams(databaseUrl: string): string {
-  const url = new URL(databaseUrl);
+  const url = parseDatabaseUrl(databaseUrl);
   for (const param of SSL_URL_PARAMS) {
     url.searchParams.delete(param);
   }
