@@ -12,7 +12,6 @@ type Invitation = {
     name: string;
     description: string | null;
     groupType: string;
-    status: string;
     inviteCode: string;
     startDate: string | null;
     maxMembers: number;
@@ -26,7 +25,6 @@ type Invitation = {
     amountKobo: number | string;
     frequency: string;
     startDate: string;
-    dueDay: number;
     gracePeriodDays: number;
   };
   nextDueDate: string | null;

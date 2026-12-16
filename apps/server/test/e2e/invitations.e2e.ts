@@ -104,20 +104,31 @@ describe("group invitations", () => {
       assert.equal(response.error?.code, "INVITATION_NOT_FOUND");
     });
 
-    it("shows an open group with its plan and free spots", async () => {
+    // An exact match, so contact details or internal ids can't creep back in:
+    // anyone holding the code can see this.
+    it("shows an open group with only what the join screen needs", async () => {
       const response = await preview(openCode);
       assert.equal(response.status, 200);
-      assert.equal(response.data.group.id, openGroupId);
-      assert.equal(response.data.group.name, "Open Circle");
-      assert.equal(response.data.organizer.id, owner.id);
-      assert.equal(response.data.business.name, "Invite Co");
-      assert.equal(response.data.activeMemberCount, 0);
-      assert.equal(response.data.spotsRemaining, 2);
-      assert.equal(response.data.contributionPlan.amountKobo, "500000");
-      assert.equal(response.data.contributionPlan.frequency, "monthly");
-      assert.equal(response.data.nextDueDate, "2027-01-05");
-      assert.equal(response.data.canJoin, true);
-      assert.equal(response.data.joinBlockedReason, null);
+      assert.deepEqual(response.data, {
+        group: {
+          id: openGroupId,
+          name: "Open Circle",
+          description: null,
+          groupType: "rotational_ajo",
+          inviteCode: openCode,
+          startDate: null,
+          maxMembers: 2,
+          paymentMethod: "bank_transfer",
+        },
+        organizer: { fullName: "Organizer" },
+        business: { name: "Invite Co" },
+        activeMemberCount: 0,
+        spotsRemaining: 2,
+        contributionPlan: { amountKobo: "500000", frequency: "monthly", startDate: "2027-01-01", gracePeriodDays: 0 },
+        nextDueDate: "2027-01-05",
+        canJoin: true,
+        joinBlockedReason: null,
+      });
     });
 
     it("matches codes regardless of case and surrounding spaces", async () => {

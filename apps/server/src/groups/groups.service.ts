@@ -111,14 +111,29 @@ export class GroupsService {
     });
   }
 
+  /**
+   * What anyone holding an invite code may see before joining. It returns only
+   * what the join screens show: no contact details, ids other than the group's,
+   * or business internals, since codes get passed around.
+   */
   async previewInvitation(inviteCode: string) {
     const normalizedCode = inviteCode.trim().toUpperCase();
     const group = await this.db.query.groups.findFirst({
-      columns: groupColumns,
+      columns: {
+        id: true,
+        name: true,
+        description: true,
+        groupType: true,
+        status: true,
+        inviteCode: true,
+        startDate: true,
+        maxMembers: true,
+        paymentMethod: true,
+      },
       where: eq(groups.inviteCode, normalizedCode),
       with: {
-        business: { columns: businessColumns },
-        createdBy: { columns: userSummaryColumns },
+        business: { columns: { name: true } },
+        createdBy: { columns: { fullName: true } },
       },
     });
     if (!group) throw new NotFoundException({ code: "INVITATION_NOT_FOUND", message: "We couldn’t find a group with that invitation code." });
@@ -126,21 +141,24 @@ export class GroupsService {
     const [activeMemberCount, plan] = await Promise.all([
       this.db.$count(groupMembers, and(eq(groupMembers.groupId, group.id), eq(groupMembers.status, "active"))),
       this.db.query.contributionPlans.findFirst({
-        columns: { id: true, amountKobo: true, frequency: true, startDate: true, dueDay: true, gracePeriodDays: true },
+        columns: { amountKobo: true, frequency: true, startDate: true, dueDay: true, gracePeriodDays: true },
         where: and(eq(contributionPlans.groupId, group.id), eq(contributionPlans.status, "active")),
         orderBy: desc(contributionPlans.createdAt),
       }),
     ]);
+    const { business, createdBy, status, ...groupDetails } = group;
     return {
-      group,
-      organizer: group.createdBy,
-      business: { name: group.business.name },
+      group: groupDetails,
+      organizer: createdBy,
+      business,
       activeMemberCount,
       spotsRemaining: Math.max(group.maxMembers - activeMemberCount, 0),
-      contributionPlan: plan ?? null,
+      contributionPlan: plan
+        ? { amountKobo: plan.amountKobo, frequency: plan.frequency, startDate: plan.startDate, gracePeriodDays: plan.gracePeriodDays }
+        : null,
       nextDueDate: plan ? this.calculateDueDate(plan.startDate, plan.dueDay) : null,
-      canJoin: group.status === "active" && activeMemberCount < group.maxMembers,
-      joinBlockedReason: group.status !== "active"
+      canJoin: status === "active" && activeMemberCount < group.maxMembers,
+      joinBlockedReason: status !== "active"
         ? "The organizer hasn’t opened this group for members yet."
         : activeMemberCount >= group.maxMembers
           ? "This group has reached its member limit."
