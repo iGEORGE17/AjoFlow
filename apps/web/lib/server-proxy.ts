@@ -78,6 +78,59 @@ function clearAuthCookies(response: NextResponse) {
   response.cookies.delete(REFRESH_TOKEN_COOKIE);
 }
 
+/** An error in the API's own envelope, which the web client already reads. */
+function proxyError(
+  status: number,
+  code: string,
+  message: string,
+  details?: Record<string, string | number>,
+): NextResponse {
+  console.error(`[api proxy] ${status} ${code}: ${message}`, details ?? "");
+  return NextResponse.json(
+    { success: false, error: { code, message, ...(details && { details }) } },
+    { status },
+  );
+}
+
+/** Describes a failed fetch, including the network error code (e.g. ECONNREFUSED). */
+function describeFetchError(error: unknown): string {
+  if (!(error instanceof Error)) return "Unable to reach the API server.";
+  const cause = (error as { cause?: { code?: unknown } }).cause;
+  return typeof cause?.code === "string" ? `${error.message} (${cause.code})` : error.message;
+}
+
+function isJsonResponse(response: Response): boolean {
+  return response.headers.get("content-type")?.includes("application/json") ?? false;
+}
+
+/**
+ * Reports an upstream response that isn't the API's JSON, typically a platform
+ * error page because the server crashed or failed to start. Keeps the real
+ * upstream status and whatever identifies the failure.
+ */
+async function upstreamError(upstream: Response): Promise<NextResponse> {
+  const text = await upstream.text().catch(() => "");
+  const vercelError = upstream.headers.get("x-vercel-error");
+  const vercelId = upstream.headers.get("x-vercel-id");
+  const contentType = upstream.headers.get("content-type") ?? "unknown";
+  // Plain-text error pages are short and safe to show; HTML pages are not useful.
+  const summary = contentType.startsWith("text/plain")
+    ? text.replace(/\s+/g, " ").trim().slice(0, 200)
+    : "";
+  const message = [
+    `The API server responded with HTTP ${upstream.status} (${contentType}) instead of JSON.`,
+    vercelError && `Vercel error: ${vercelError}.`,
+    summary && `Response: ${summary}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return proxyError(upstream.ok ? 502 : upstream.status, "UPSTREAM_ERROR", message, {
+    upstreamStatus: upstream.status,
+    ...(vercelError && { vercelError }),
+    ...(vercelId && { vercelId }),
+  });
+}
+
 export async function proxyToServer(
   request: NextRequest,
   pathSegments: string[] = [],
@@ -107,8 +160,18 @@ export async function proxyToServer(
     headers.set("authorization", `Bearer ${accessToken}`);
   }
 
+  let serverBaseUrl: URL;
   try {
-    const serverBaseUrl = getServerBaseUrl();
+    serverBaseUrl = getServerBaseUrl();
+  } catch (error) {
+    return proxyError(
+      500,
+      "SERVER_URL_NOT_CONFIGURED",
+      error instanceof Error ? error.message : "The API server URL is not configured.",
+    );
+  }
+
+  try {
     const targetUrl = new URL(
       `api${pathSuffix}${request.nextUrl.search}`,
       serverBaseUrl,
@@ -135,7 +198,7 @@ export async function proxyToServer(
         body: JSON.stringify({ refreshToken }),
         cache: "no-store",
       });
-      if (refreshResponse.ok) {
+      if (refreshResponse.ok && isJsonResponse(refreshResponse)) {
         const refreshBody: unknown = await refreshResponse.json();
         rotatedTokens = getTokens(refreshBody);
         if (rotatedTokens) {
@@ -143,6 +206,13 @@ export async function proxyToServer(
           upstream = await fetchUpstream(headers);
         }
       }
+    }
+
+    // The API always answers in JSON. Anything else is a failure in front of
+    // or around it (e.g. a crashed server), so report it instead of relaying a
+    // body the client can't parse. Auth endpoints need JSON even on success.
+    if (!isJsonResponse(upstream) && (!upstream.ok || AUTH_ENDPOINTS.has(endpoint))) {
+      return upstreamError(upstream);
     }
 
     const responseHeaders = new Headers();
@@ -186,15 +256,10 @@ export async function proxyToServer(
       headers: responseHeaders,
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        status: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Unable to reach backend server",
-      },
-      { status: 502 },
+    return proxyError(
+      502,
+      "SERVER_UNREACHABLE",
+      `Unable to reach the API server: ${describeFetchError(error)}`,
     );
   }
 }
