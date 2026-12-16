@@ -1,0 +1,24 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      // Runtime-only settings: the build (tsc) never reads them, so they are
+      // passed through rather than added to `env`, which would put secrets in
+      // the task hash and invalidate the build cache whenever one rotates.
+      // Listing them also accounts for them in Vercel's check for project
+      // variables missing from turbo.json.
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "DB_SSL",
+        "DB_SSL_CA",
+        "DB_POOL_MAX",
+        "JWT_SECRET",
+        "SUPABASE_URL",
+        "SUPABASE_PUBLISHABLE_KEY",
+        "SUPABASE_SECRET_KEY",
+        "SUPABASE_JWKS_URL"
+      ]
+    }
+  }
+}
