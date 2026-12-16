@@ -2,7 +2,7 @@ import { type INestApplication, ValidationPipe, VersioningType } from "@nestjs/c
 import { ApiResponseInterceptor } from "./common/api-response.interceptor.js";
 import { HttpExceptionFilter } from "./common/http-exception.filter.js";
 
-/** Global HTTP setup, shared by main.ts and the end-to-end tests. */
+/** Global HTTP setup, shared by bootstrap.ts and the end-to-end tests. */
 export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix("api");
   app.enableVersioning({

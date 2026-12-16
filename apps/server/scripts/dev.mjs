@@ -17,7 +17,7 @@ const tscWatch = spawn(
   { stdio: "inherit" },
 );
 
-const serverProcess = spawn(process.execPath, ["--watch", "dist/main.js"], {
+const serverProcess = spawn(process.execPath, ["--watch", "dist/bootstrap.js"], {
   stdio: "inherit",
 });
 
