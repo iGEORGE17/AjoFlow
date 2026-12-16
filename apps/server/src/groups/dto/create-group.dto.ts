@@ -1,7 +1,7 @@
-import { IsDateString, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsDateString, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from "class-validator";
 
 export class CreateGroupDto {
-  @IsString()
+  @IsUUID()
   businessId!: string;
 
   @IsString()

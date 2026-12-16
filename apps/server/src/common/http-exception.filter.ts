@@ -1,8 +1,52 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from "@nestjs/common";
+import {
+  ArgumentsHost,
+  BadRequestException,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from "@nestjs/common";
+
+/**
+ * Returns the Postgres SQLSTATE code behind an error, if any. Drizzle wraps
+ * driver errors, so this follows the `cause` chain.
+ */
+function postgresErrorCode(error: unknown): string | undefined {
+  for (let current = error, depth = 0; current && depth < 5; depth++) {
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
+    current = cause;
+  }
+  return undefined;
+}
+
+/**
+ * Postgres "data exception" errors (SQLSTATE class 22: a malformed uuid,
+ * an impossible date, a value too long) come from bad input that got past
+ * validation. Report them as a 400 without exposing database details.
+ */
+function asClientError(exception: unknown): unknown {
+  if (exception instanceof HttpException) return exception;
+  if (postgresErrorCode(exception)?.startsWith("22")) {
+    return new BadRequestException({
+      code: "VALIDATION_ERROR",
+      message: "A value in the request is not valid.",
+    });
+  }
+  return exception;
+}
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
-  catch(exception: unknown, host: ArgumentsHost): void {
+  private readonly logger = new Logger("HttpExceptionFilter");
+
+  catch(caught: unknown, host: ArgumentsHost): void {
+    const exception = asClientError(caught);
+    if (!(exception instanceof HttpException)) {
+      // Unexpected errors would otherwise leave no trace in the logs.
+      this.logger.error(caught instanceof Error ? (caught.stack ?? caught.message) : String(caught));
+    }
     const context = host.switchToHttp();
     const response = context.getResponse<{
       status(statusCode: number): {

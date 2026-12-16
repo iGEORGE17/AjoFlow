@@ -10,7 +10,12 @@
     "start:prod": "node dist/main.js",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/**/*.spec.js"
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/**/*.spec.js",
+    "test:e2e": "tsc -p tsconfig.test.json && node --env-file-if-exists=.env --env-file-if-exists=../../.env --test --test-concurrency=1 \"dist-test/test/e2e/*.e2e.js\"",
+    "db:generate": "drizzle-kit generate",
+    "db:generate:custom": "drizzle-kit generate --custom",
+    "db:check": "drizzle-kit check",
+    "db:migrate": "pnpm build && node --env-file-if-exists=.env --env-file-if-exists=../../.env dist/database/migrate.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -19,25 +24,25 @@
     "@nestjs/jwt": "^12.0.5",
     "@nestjs/passport": "^12.0.2",
     "@nestjs/platform-express": "^11.0.0",
-    "@nestjs/typeorm": "^12.0.3",
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "drizzle-orm": "0.45.4",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
-    "typeorm": "^1.1.4"
+    "rxjs": "^7.8.1"
   },
   "devDependencies": {
     "@nestjs/testing": "^11.0.0",
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/bcryptjs": "^3.0.0",
-    "@types/express": "^5.0.0",
     "@types/node": "26.4.1",
     "@types/passport-jwt": "^4.0.2",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "0.31.11",
     "eslint": "10.9.1",
     "globals": "17.12.0",
     "typescript": "7.0.2"

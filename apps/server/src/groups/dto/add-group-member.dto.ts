@@ -1,7 +1,7 @@
-import { IsIn, IsOptional, IsString } from "class-validator";
+import { IsIn, IsOptional, IsUUID } from "class-validator";
 
 export class AddGroupMemberDto {
-  @IsString()
+  @IsUUID()
   userId!: string;
 
   @IsOptional()

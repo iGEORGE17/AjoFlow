@@ -1,15 +1,26 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { Repository } from "typeorm";
 import { BusinessesService } from "../businesses/businesses.service.js";
-import { Group } from "../entities/group.entity.js";
-import { GroupMember } from "../entities/group-member.entity.js";
-import { IdempotencyKey } from "../entities/idempotency-key.entity.js";
-import { LedgerEntry } from "../entities/ledger-entry.entity.js";
-import { PayoutRecord } from "../entities/payout-record.entity.js";
-import { PayoutSchedule } from "../entities/payout-schedule.entity.js";
-import { User } from "../entities/user.entity.js";
+import {
+  businessColumns,
+  groupColumns,
+  omit,
+  payoutRecordColumns,
+  scheduleColumns,
+  userColumns,
+  userSummaryColumns,
+} from "../database/columns.js";
+import { type Database, InjectDb } from "../database/database.module.js";
+import {
+  groupMembers,
+  idempotencyKeys,
+  ledgerEntries,
+  payoutRecords,
+  payoutSchedules,
+  users,
+} from "../database/schema.js";
+import { findAuthorizedGroup } from "../groups/authorized-group.js";
 import { CreatePayoutScheduleDto } from "./dto/create-payout-schedule.dto.js";
 import { RecordPayoutDto } from "./dto/record-payout.dto.js";
 import { UpdatePayoutScheduleDto } from "./dto/update-payout-schedule.dto.js";
@@ -17,208 +28,200 @@ import { UpdatePayoutScheduleDto } from "./dto/update-payout-schedule.dto.js";
 @Injectable()
 export class PayoutsService {
   constructor(
-    @InjectRepository(PayoutSchedule) private readonly schedules: Repository<PayoutSchedule>,
-    @InjectRepository(PayoutRecord) private readonly records: Repository<PayoutRecord>,
-    @InjectRepository(Group) private readonly groups: Repository<Group>,
-    @InjectRepository(GroupMember) private readonly members: Repository<GroupMember>,
-    @InjectRepository(User) private readonly users: Repository<User>,
-    @InjectRepository(IdempotencyKey) private readonly idempotency: Repository<IdempotencyKey>,
+    @InjectDb() private readonly db: Database,
     private readonly businessPolicy: BusinessesService,
   ) {}
 
   async createSchedule(userId: string, groupId: string, dto: CreatePayoutScheduleDto) {
-    const group = await this.getAuthorizedGroup(userId, groupId, ["owner", "admin", "staff"]);
-    const membership = await this.members.findOne({
-      where: [
-        { id: dto.memberId, group: { id: groupId }, status: "active" },
-        { user: { id: dto.memberId }, group: { id: groupId }, status: "active" },
-      ],
-      relations: { user: true },
+    const group = await this.authorizedGroup(userId, groupId, ["owner", "admin", "staff"]);
+    // memberId may be either the group membership id or the member's user id.
+    const membership = await this.db.query.groupMembers.findFirst({
+      columns: { id: true },
+      where: and(
+        or(eq(groupMembers.id, dto.memberId), eq(groupMembers.userId, dto.memberId)),
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.status, "active"),
+      ),
+      with: { user: { columns: userColumns } },
     });
     if (!membership) throw new NotFoundException({ code: "MEMBER_NOT_FOUND", message: "Active group member not found." });
-    return this.schedules.save(
-      this.schedules.create({
+    const [schedule] = await this.db
+      .insert(payoutSchedules)
+      .values({
         id: randomUUID(),
-        group,
-        member: membership.user,
+        groupId: group.id,
+        memberId: membership.user.id,
         payoutPosition: dto.payoutPosition,
         scheduledDate: dto.scheduledDate,
         expectedAmountKobo: dto.expectedAmountKobo.toString(),
         status: "scheduled",
-      }),
-    );
+      })
+      .returning();
+    return { ...omit(schedule!, scheduleColumns), group, member: membership.user };
   }
 
   async listSchedules(userId: string, groupId: string) {
-    const group = await this.getAuthorizedGroup(userId, groupId);
-    const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(
-      userId,
-      group.business.id,
-    );
-    const schedules = await this.schedules.find({
-      where: hasBusinessAccess
-        ? { group: { id: groupId } }
-        : { group: { id: groupId }, member: { id: userId } },
-      relations: { member: true },
-      order: { payoutPosition: "ASC", scheduledDate: "ASC" },
+    const group = await this.authorizedGroup(userId, groupId);
+    const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(userId, group.business.id);
+    return this.db.query.payoutSchedules.findMany({
+      columns: scheduleColumns,
+      where: and(
+        eq(payoutSchedules.groupId, groupId),
+        hasBusinessAccess ? undefined : eq(payoutSchedules.memberId, userId),
+      ),
+      with: { member: { columns: userSummaryColumns } },
+      orderBy: [asc(payoutSchedules.payoutPosition), asc(payoutSchedules.scheduledDate)],
     });
-    return schedules.map((schedule) => ({
-      ...schedule,
-      member: {
-        id: schedule.member.id,
-        fullName: schedule.member.fullName,
-        email: schedule.member.email,
-        phone: schedule.member.phone,
-      },
-    }));
   }
 
   async updateSchedule(userId: string, scheduleId: string, dto: UpdatePayoutScheduleDto) {
-    const schedule = await this.schedules.findOne({
-      where: { id: scheduleId },
-      relations: { group: { business: true }, member: true },
-    });
-    if (!schedule) throw new NotFoundException({ code: "PAYOUT_SCHEDULE_NOT_FOUND", message: "Payout schedule not found." });
+    const schedule = await this.findScheduleDetail(scheduleId);
     await this.businessPolicy.requireRole(userId, schedule.group.business.id, ["owner", "admin", "staff"]);
-    if (dto.payoutPosition !== undefined) schedule.payoutPosition = dto.payoutPosition;
-    if (dto.scheduledDate !== undefined) schedule.scheduledDate = dto.scheduledDate;
-    if (dto.expectedAmountKobo !== undefined) schedule.expectedAmountKobo = dto.expectedAmountKobo.toString();
-    if (dto.status !== undefined) schedule.status = dto.status;
-    return this.schedules.save(schedule);
+    const [updated] = await this.db
+      .update(payoutSchedules)
+      .set({
+        ...(dto.payoutPosition !== undefined && { payoutPosition: dto.payoutPosition }),
+        ...(dto.scheduledDate !== undefined && { scheduledDate: dto.scheduledDate }),
+        ...(dto.expectedAmountKobo !== undefined && {
+          expectedAmountKobo: dto.expectedAmountKobo.toString(),
+        }),
+        ...(dto.status !== undefined && { status: dto.status }),
+      })
+      .where(eq(payoutSchedules.id, scheduleId))
+      .returning();
+    return { ...omit(updated!, scheduleColumns), group: schedule.group, member: schedule.member };
   }
 
   async recordPayout(userId: string, scheduleId: string, dto: RecordPayoutDto, idempotencyKey: string) {
-    const schedule = await this.schedules.findOne({
-      where: { id: scheduleId },
-      relations: { group: { business: true }, member: true },
-    });
-    if (!schedule) throw new NotFoundException({ code: "PAYOUT_SCHEDULE_NOT_FOUND", message: "Payout schedule not found." });
+    const schedule = await this.findScheduleDetail(scheduleId);
     await this.businessPolicy.requireRole(userId, schedule.group.business.id, ["owner", "admin", "staff"]);
 
     if (!Number.isSafeInteger(dto.amountKobo) || dto.amountKobo <= 0) {
       throw new BadRequestException({ code: "INVALID_AMOUNT", message: "Amount must be a positive integer kobo value." });
     }
-    const recorder = await this.users.findOneBy({ id: userId });
+    const recorder = await this.db.query.users.findFirst({
+      columns: userColumns,
+      where: eq(users.id, userId),
+    });
     if (!recorder) throw new NotFoundException({ code: "USER_NOT_FOUND", message: "User not found." });
 
     const scope = `payout:${scheduleId}`;
-    const existing = await this.idempotency.findOne({ where: { scope, key: idempotencyKey } });
+    const existing = await this.db.query.idempotencyKeys.findFirst({
+      columns: { resourceId: true },
+      where: and(eq(idempotencyKeys.scope, scope), eq(idempotencyKeys.key, idempotencyKey)),
+    });
     if (existing) {
-      const record = await this.records.findOneBy({ id: existing.resourceId });
+      const record = await this.db.query.payoutRecords.findFirst({
+        columns: payoutRecordColumns,
+        where: eq(payoutRecords.id, existing.resourceId),
+      });
       if (record) return record;
     }
 
-    return this.records.manager.transaction(async (manager) => {
-      const record = await manager.save(
-        manager.create(PayoutRecord, {
+    return this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .insert(payoutRecords)
+        .values({
           id: randomUUID(),
-          schedule,
+          scheduleId: schedule.id,
           amountKobo: dto.amountKobo.toString(),
           paymentDate: dto.paymentDate,
           paymentMethod: dto.paymentMethod,
           reference: dto.reference?.trim() ?? null,
           notes: dto.notes?.trim() ?? null,
-          recordedBy: recorder,
+          recordedById: recorder.id,
           status: "recorded",
-        }),
-      );
-      await manager.save(
-        manager.create(LedgerEntry, {
-          id: randomUUID(),
-          business: schedule.group.business,
-          group: schedule.group,
-          member: schedule.member,
-          eventType: "payout",
-          referenceType: "payout_record",
-          referenceId: record.id,
-          amountKobo: record.amountKobo,
-          currency: "NGN",
-          direction: "debit",
-          reversalOfId: null,
-          createdBy: recorder,
-        }),
-      );
-      schedule.status = "paid";
-      await manager.save(schedule);
-      await manager.save(
-        manager.create(IdempotencyKey, {
-          id: randomUUID(),
-          scope,
-          key: idempotencyKey,
-          resourceType: "payout_record",
-          resourceId: record.id,
-          response: { id: record.id },
-        }),
-      );
-      return record;
+        })
+        .returning();
+      await tx.insert(ledgerEntries).values({
+        id: randomUUID(),
+        businessId: schedule.group.business.id,
+        groupId: schedule.group.id,
+        memberId: schedule.member.id,
+        eventType: "payout",
+        referenceType: "payout_record",
+        referenceId: record!.id,
+        amountKobo: record!.amountKobo,
+        currency: "NGN",
+        direction: "debit",
+        reversalOfId: null,
+        createdById: recorder.id,
+      });
+      await tx
+        .update(payoutSchedules)
+        .set({ status: "paid" })
+        .where(eq(payoutSchedules.id, schedule.id));
+      await tx.insert(idempotencyKeys).values({
+        id: randomUUID(),
+        scope,
+        key: idempotencyKey,
+        resourceType: "payout_record",
+        resourceId: record!.id,
+        response: { id: record!.id },
+      });
+      // `schedule` is returned as loaded before this payout, as before the
+      // Drizzle migration.
+      return { ...omit(record!, payoutRecordColumns), schedule, recordedBy: recorder };
     });
   }
 
   async listRecords(userId: string, groupId?: string) {
     if (!groupId) return [];
-    const group = await this.getAuthorizedGroup(userId, groupId);
-    const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(
-      userId,
-      group.business.id,
-    );
-    const records = await this.records.find({
-      where: hasBusinessAccess
-        ? { schedule: { group: { id: groupId } } }
-        : { schedule: { group: { id: groupId }, member: { id: userId } } },
-      relations: { schedule: { group: true, member: true }, recordedBy: true },
-      order: { paymentDate: "DESC" },
-    });
-    return records.map((record) => ({
-      ...record,
-      schedule: {
-        ...record.schedule,
-        member: {
-          id: record.schedule.member.id,
-          fullName: record.schedule.member.fullName,
-          email: record.schedule.member.email,
-          phone: record.schedule.member.phone,
+    const group = await this.authorizedGroup(userId, groupId);
+    const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(userId, group.business.id);
+    const visibleSchedules = this.db
+      .select({ id: payoutSchedules.id })
+      .from(payoutSchedules)
+      .where(
+        and(
+          eq(payoutSchedules.groupId, groupId),
+          hasBusinessAccess ? undefined : eq(payoutSchedules.memberId, userId),
+        ),
+      );
+    return this.db.query.payoutRecords.findMany({
+      columns: payoutRecordColumns,
+      where: inArray(payoutRecords.scheduleId, visibleSchedules),
+      with: {
+        schedule: {
+          columns: scheduleColumns,
+          with: {
+            group: { columns: groupColumns },
+            member: { columns: userSummaryColumns },
+          },
         },
+        recordedBy: { columns: { id: true, fullName: true } },
       },
-      recordedBy: {
-        id: record.recordedBy.id,
-        fullName: record.recordedBy.fullName,
-      },
-    }));
+      orderBy: desc(payoutRecords.paymentDate),
+    });
   }
 
   async summary(userId: string, groupId: string) {
-    const group = await this.getAuthorizedGroup(userId, groupId);
-    const scheduled = await this.schedules.count({ where: { group: { id: groupId } } });
-    const paid = await this.records.count({ where: { schedule: { group: { id: groupId } } } });
+    const group = await this.authorizedGroup(userId, groupId);
+    const groupSchedules = this.db
+      .select({ id: payoutSchedules.id })
+      .from(payoutSchedules)
+      .where(eq(payoutSchedules.groupId, groupId));
+    const [scheduled, paid] = await Promise.all([
+      this.db.$count(payoutSchedules, eq(payoutSchedules.groupId, groupId)),
+      this.db.$count(payoutRecords, inArray(payoutRecords.scheduleId, groupSchedules)),
+    ]);
     return { group, scheduledPayouts: scheduled, paidPayoutRecords: paid };
   }
 
-  private async getAuthorizedGroup(userId: string, groupId: string, roles?: string[]) {
-    const group = await this.groups.findOne({
-      where: { id: groupId },
-      relations: { business: true },
+  private authorizedGroup(userId: string, groupId: string, roles?: string[]) {
+    return findAuthorizedGroup(this.db, this.businessPolicy, userId, groupId, roles);
+  }
+
+  private async findScheduleDetail(scheduleId: string) {
+    const schedule = await this.db.query.payoutSchedules.findFirst({
+      columns: scheduleColumns,
+      where: eq(payoutSchedules.id, scheduleId),
+      with: {
+        group: { columns: groupColumns, with: { business: { columns: businessColumns } } },
+        member: { columns: userColumns },
+      },
     });
-    if (!group) throw new NotFoundException({ code: "GROUP_NOT_FOUND", message: "Group not found." });
-    if (roles) {
-      await this.businessPolicy.requireRole(userId, group.business.id, roles);
-    } else {
-      const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(
-        userId,
-        group.business.id,
-      );
-      if (!hasBusinessAccess) {
-        const hasGroupMembership = await this.members.findOne({
-          where: { group: { id: groupId }, user: { id: userId }, status: "active" },
-          select: { id: true },
-        });
-        if (!hasGroupMembership) {
-          throw new ForbiddenException({
-            code: "GROUP_ACCESS_DENIED",
-            message: "You do not have access to this group.",
-          });
-        }
-      }
-    }
-    return group;
+    if (!schedule) throw new NotFoundException({ code: "PAYOUT_SCHEDULE_NOT_FOUND", message: "Payout schedule not found." });
+    return schedule;
   }
 }

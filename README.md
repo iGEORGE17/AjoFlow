@@ -26,14 +26,62 @@ Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
 
 ## Local PostgreSQL
 
-Copy `.env.example` to `.env`, then start the database:
+If you don't have a `.env` yet, copy `.env.example` to `.env`. Then start the database and create the schema:
 
 ```sh
-cp .env.example .env
 docker compose up -d postgres
+pnpm --filter server db:migrate
 ```
 
 Start the API with `pnpm --filter server dev`. The server reads the database settings from `.env`; Compose uses the same settings for PostgreSQL. The database data is stored in a named Docker volume.
+
+## Database (Drizzle ORM)
+
+The server uses [Drizzle ORM](https://orm.drizzle.team). The schema lives in `apps/server/src/database/schema.ts`; SQL migrations generated from it live in `apps/server/drizzle`. The server never changes the schema on startup.
+
+Run these from `apps/server` (or with `pnpm --filter server ...`):
+
+| Command | What it does |
+| --- | --- |
+| `pnpm db:migrate` | Apply pending migrations |
+| `pnpm db:generate --name <change_name>` | Generate a SQL migration from changes to `schema.ts` |
+| `pnpm db:generate:custom --name <change_name>` | Create an empty SQL migration to write by hand |
+| `pnpm db:check` | Check the migration folder for conflicts |
+
+To change the schema: edit `schema.ts`, run `db:generate`, review the SQL it wrote to `drizzle/`, then `db:migrate`. Commit the schema change and the generated files together. Migrations only go forward; to undo one, write a new migration.
+
+Every table must call `.enableRLS()` in `schema.ts`, because Supabase exposes the `public` schema through its Data API using the public publishable key. `test/schema.spec.ts` fails if a table is missing it. The server connects as the table owner and is not affected by RLS.
+
+Money columns hold integer kobo as `bigint` and are strings in TypeScript and in API responses.
+
+### Tests
+
+```sh
+pnpm --filter server test       # unit tests, no database needed
+pnpm --filter server test:e2e   # end-to-end API tests, needs local Postgres
+```
+
+The end-to-end tests in `apps/server/test/e2e` boot the real API against a throwaway database per test file (created on your local Postgres, migrated, and dropped afterwards). Start Postgres first with `docker compose up -d postgres`. They only connect through the `DB_*` settings, never `DATABASE_URL`, and refuse a non-local `DB_HOST`. Every response is also checked for password hashes. CI runs both suites on pull requests.
+
+### Production (Supabase)
+
+The [Database migrations workflow](.github/workflows/database-migrations.yml) handles this:
+
+- **Pull requests** that touch `apps/server`: fails if `schema.ts` changed without a generated migration, applies every migration to an empty Postgres, and runs the server tests.
+- **Pushes to `main`**: after those checks pass, applies pending migrations to production. Runs never overlap: the workflow queues them, and the migration script holds a Postgres advisory lock.
+
+One-time setup: in GitHub, go to Settings > Environments, create `production`, and add a `DATABASE_URL` secret with the Supabase **Session pooler** string (port 5432). Optionally add `DB_SSL_CA`, and add yourself as a required reviewer so migrations wait for approval.
+
+Vercel deploys the same push in parallel, so new code can go live slightly before its migration finishes. Keep migrations backward compatible: add columns and tables first, and remove old ones in a later release.
+
+To apply migrations by hand instead:
+
+```sh
+cd apps/server
+DATABASE_URL='postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' pnpm db:migrate
+```
+
+Use the Supabase **Session pooler** string (port 5432) for migrations; the advisory lock needs a stable connection. The app itself uses the Transaction pooler (port 6543), set as `DATABASE_URL` in the Vercel server environment. See `.env.example` for the optional `DB_SSL_CA` and `DB_POOL_MAX` settings.
 
 ### Utilities
 

@@ -1,82 +1,98 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { Repository } from "typeorm";
 import { BusinessesService } from "../businesses/businesses.service.js";
-import { ContributionDue } from "../entities/contribution-due.entity.js";
-import { ContributionPlan } from "../entities/contribution-plan.entity.js";
-import { ContributionRecord } from "../entities/contribution-record.entity.js";
-import { Group } from "../entities/group.entity.js";
-import { GroupMember } from "../entities/group-member.entity.js";
-import { IdempotencyKey } from "../entities/idempotency-key.entity.js";
-import { LedgerEntry } from "../entities/ledger-entry.entity.js";
-import { User } from "../entities/user.entity.js";
+import {
+  businessColumns,
+  contributionColumns,
+  dueColumns,
+  groupColumns,
+  omit,
+  planColumns,
+  userColumns,
+  userSummaryColumns,
+} from "../database/columns.js";
+import { type Database, type DbExecutor, InjectDb } from "../database/database.module.js";
+import {
+  contributionDues,
+  contributionPlans,
+  contributionRecords,
+  groupMembers,
+  idempotencyKeys,
+  ledgerEntries,
+  users,
+} from "../database/schema.js";
+import { findAuthorizedGroup } from "../groups/authorized-group.js";
 import { CreateContributionPlanDto } from "./dto/create-plan.dto.js";
 import { RecordContributionDto } from "./dto/record-contribution.dto.js";
+
+/** Relations loaded for a single contribution record. */
+const recordDetail = {
+  business: { columns: businessColumns },
+  group: { columns: groupColumns },
+  member: { columns: userColumns },
+  due: { columns: dueColumns },
+  recordedBy: { columns: userColumns },
+} as const;
 
 @Injectable()
 export class ContributionsService {
   constructor(
-    @InjectRepository(ContributionPlan) private readonly plans: Repository<ContributionPlan>,
-    @InjectRepository(ContributionDue) private readonly dues: Repository<ContributionDue>,
-    @InjectRepository(ContributionRecord) private readonly records: Repository<ContributionRecord>,
-    @InjectRepository(Group) private readonly groups: Repository<Group>,
-    @InjectRepository(GroupMember) private readonly members: Repository<GroupMember>,
-    @InjectRepository(User) private readonly users: Repository<User>,
-    @InjectRepository(IdempotencyKey) private readonly idempotency: Repository<IdempotencyKey>,
+    @InjectDb() private readonly db: Database,
     private readonly businessPolicy: BusinessesService,
   ) {}
 
   async createPlan(userId: string, groupId: string, dto: CreateContributionPlanDto) {
-    const group = await this.getAuthorizedGroup(userId, groupId, ["owner", "admin", "staff"]);
-    const plan = await this.plans.save(
-      this.plans.create({
-        id: randomUUID(),
-        group,
-        amountKobo: dto.amountKobo.toString(),
-        frequency: dto.frequency,
-        startDate: dto.startDate,
-        dueDay: dto.dueDay,
-        gracePeriodDays: dto.gracePeriodDays ?? 0,
-        status: "active",
-      }),
-    );
-    await this.createInitialDues(plan);
-    return plan;
+    const group = await this.authorizedGroup(userId, groupId, ["owner", "admin", "staff"]);
+    const plan = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(contributionPlans)
+        .values({
+          id: randomUUID(),
+          groupId: group.id,
+          amountKobo: dto.amountKobo.toString(),
+          frequency: dto.frequency,
+          startDate: dto.startDate,
+          dueDay: dto.dueDay,
+          gracePeriodDays: dto.gracePeriodDays ?? 0,
+          status: "active",
+        })
+        .returning();
+      await this.createInitialDues(tx, created!);
+      return created!;
+    });
+    return { ...omit(plan, planColumns), group };
   }
 
   async listPlans(userId: string, groupId: string) {
-    await this.getAuthorizedGroup(userId, groupId);
-    return this.plans.find({ where: { group: { id: groupId } }, order: { createdAt: "DESC" } });
+    await this.authorizedGroup(userId, groupId);
+    return this.db.query.contributionPlans.findMany({
+      columns: planColumns,
+      where: eq(contributionPlans.groupId, groupId),
+      orderBy: desc(contributionPlans.createdAt),
+    });
   }
 
   async listDues(userId: string, groupId: string) {
-    const group = await this.getAuthorizedGroup(userId, groupId);
-    const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(
-      userId,
-      group.business.id,
-    );
-    const dues = await this.dues.find({
-      where: hasBusinessAccess
-        ? { group: { id: groupId } }
-        : { group: { id: groupId }, member: { id: userId } },
-      relations: { member: true, plan: true },
-      order: { dueDate: "ASC" },
+    const group = await this.authorizedGroup(userId, groupId);
+    const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(userId, group.business.id);
+    const dues = await this.db.query.contributionDues.findMany({
+      where: and(
+        eq(contributionDues.groupId, groupId),
+        hasBusinessAccess ? undefined : eq(contributionDues.memberId, userId),
+      ),
+      with: {
+        member: { columns: userSummaryColumns },
+        plan: { columns: { id: true, amountKobo: true, frequency: true } },
+      },
+      // id breaks ties so rows with the same due date keep a stable order.
+      orderBy: [asc(contributionDues.dueDate), asc(contributionDues.id)],
     });
     return dues.map((due) => ({
       id: due.id,
       group: { id: group.id, name: group.name },
-      plan: {
-        id: due.plan.id,
-        amountKobo: due.plan.amountKobo,
-        frequency: due.plan.frequency,
-      },
-      member: {
-        id: due.member.id,
-        fullName: due.member.fullName,
-        email: due.member.email,
-        phone: due.member.phone,
-      },
+      plan: due.plan,
+      member: due.member,
       periodStart: due.periodStart,
       dueDate: due.dueDate,
       expectedAmountKobo: due.expectedAmountKobo,
@@ -85,42 +101,46 @@ export class ContributionsService {
   }
 
   async record(userId: string, dto: RecordContributionDto, idempotencyKey?: string) {
-    const group = await this.getAuthorizedGroup(userId, dto.groupId, ["owner", "admin", "staff"]);
+    const group = await this.authorizedGroup(userId, dto.groupId, ["owner", "admin", "staff"]);
     if (!Number.isSafeInteger(dto.amountKobo) || dto.amountKobo <= 0) {
       throw new BadRequestException({ code: "INVALID_AMOUNT", message: "Amount must be a positive integer kobo value." });
     }
-    const member = await this.members.findOne({
-      where: { id: dto.memberId, group: { id: dto.groupId }, status: "active" },
-      relations: { user: true },
+    const member = await this.db.query.groupMembers.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(groupMembers.id, dto.memberId),
+        eq(groupMembers.groupId, dto.groupId),
+        eq(groupMembers.status, "active"),
+      ),
+      with: { user: { columns: userColumns } },
     });
     if (!member) throw new NotFoundException({ code: "MEMBER_NOT_FOUND", message: "Active group member not found." });
-    const recorder = await this.users.findOneBy({ id: userId });
+    const recorder = await this.db.query.users.findFirst({
+      columns: userColumns,
+      where: eq(users.id, userId),
+    });
     if (!recorder) throw new NotFoundException({ code: "USER_NOT_FOUND", message: "Recording user not found." });
 
     const scope = `contribution:${dto.groupId}`;
     const key = idempotencyKey?.trim() || `${randomUUID()}`;
-    const existing = await this.idempotency.findOne({ where: { scope, key } });
-    if (existing) {
-      const record = await this.records.findOneBy({ id: existing.resourceId });
-      if (record) return record;
-    }
+    const replayed = await this.findIdempotentResult(scope, key);
+    if (replayed) return replayed;
 
-    return this.records.manager.transaction(async (manager) => {
+    return this.db.transaction(async (tx) => {
       const due = dto.dueId
-        ? await manager.findOne(ContributionDue, {
-            where: { id: dto.dueId, group: { id: dto.groupId }, member: { id: member.user.id } },
+        ? await tx.query.contributionDues.findFirst({
+            columns: dueColumns,
+            where: and(
+              eq(contributionDues.id, dto.dueId),
+              eq(contributionDues.groupId, dto.groupId),
+              eq(contributionDues.memberId, member.user.id),
+            ),
           })
-        : null;
+        : undefined;
       if (dto.dueId && !due) throw new NotFoundException({ code: "DUE_NOT_FOUND", message: "Contribution due not found." });
 
       if (due) {
-        const confirmed = await manager
-          .createQueryBuilder(ContributionRecord, "record")
-          .select("COALESCE(SUM(record.amountKobo), 0)", "sum")
-          .where("record.dueId = :dueId", { dueId: due.id })
-          .andWhere("record.status = :status", { status: "confirmed" })
-          .getRawOne<{ sum: string }>();
-        const paid = BigInt(confirmed?.sum ?? "0");
+        const paid = await this.confirmedTotal(tx, due.id);
         const outstanding = BigInt(due.expectedAmountKobo) - paid;
         if (BigInt(dto.amountKobo) > outstanding) {
           throw new BadRequestException({
@@ -130,225 +150,218 @@ export class ContributionsService {
         }
       }
 
-      const record = await manager.save(
-        manager.create(ContributionRecord, {
+      const [record] = await tx
+        .insert(contributionRecords)
+        .values({
           id: randomUUID(),
-          business: group.business,
-          group,
-          member: member.user,
-          due,
+          businessId: group.business.id,
+          groupId: group.id,
+          memberId: member.user.id,
+          dueId: due?.id ?? null,
           amountKobo: dto.amountKobo.toString(),
           paymentMethod: dto.paymentMethod,
           reference: dto.reference?.trim() ?? null,
           notes: dto.notes?.trim() ?? null,
           evidenceUrl: dto.evidenceUrl?.trim() ?? null,
-          recordedBy: recorder,
+          recordedById: recorder.id,
           recordedAt: dto.recordedAt ? new Date(dto.recordedAt) : new Date(),
           status: "confirmed",
-        }),
-      );
+        })
+        .returning();
 
-      await manager.save(
-        manager.create(LedgerEntry, {
-          id: randomUUID(),
-          business: group.business,
-          group,
-          member: member.user,
-          eventType: "contribution",
-          referenceType: "contribution_record",
-          referenceId: record.id,
-          amountKobo: record.amountKobo,
-          currency: "NGN",
-          direction: "credit",
-          reversalOfId: null,
-          createdBy: recorder,
-        }),
-      );
+      await tx.insert(ledgerEntries).values({
+        id: randomUUID(),
+        businessId: group.business.id,
+        groupId: group.id,
+        memberId: member.user.id,
+        eventType: "contribution",
+        referenceType: "contribution_record",
+        referenceId: record!.id,
+        amountKobo: record!.amountKobo,
+        currency: "NGN",
+        direction: "credit",
+        reversalOfId: null,
+        createdById: recorder.id,
+      });
 
-      if (due) await this.refreshDueStatus(manager, due);
+      if (due) await this.refreshDueStatus(tx, due.id);
 
-      await manager.save(
-        manager.create(IdempotencyKey, {
-          id: randomUUID(),
-          scope,
-          key,
-          resourceType: "contribution_record",
-          resourceId: record.id,
-          response: { id: record.id },
-        }),
-      );
-      return record;
+      await tx.insert(idempotencyKeys).values({
+        id: randomUUID(),
+        scope,
+        key,
+        resourceType: "contribution_record",
+        resourceId: record!.id,
+        response: { id: record!.id },
+      });
+
+      return {
+        ...omit(record!, contributionColumns),
+        business: group.business,
+        group,
+        member: member.user,
+        due: due ?? null,
+        recordedBy: recorder,
+      };
     });
   }
 
   async reverse(userId: string, recordId: string, reason?: string) {
-    const record = await this.records.findOne({
-      where: { id: recordId },
-      relations: { business: true, group: true, member: true, due: true, recordedBy: true },
+    const record = await this.db.query.contributionRecords.findFirst({
+      columns: contributionColumns,
+      where: eq(contributionRecords.id, recordId),
+      with: recordDetail,
     });
     if (!record) throw new NotFoundException({ code: "CONTRIBUTION_NOT_FOUND", message: "Contribution not found." });
     await this.businessPolicy.requireRole(userId, record.business.id, ["owner", "admin"]);
     if (record.status === "reversed") return record;
 
-    return this.records.manager.transaction(async (manager) => {
-      record.status = "reversed";
-      await manager.save(record);
-      const recorder = await manager.findOneBy(User, { id: userId });
+    return this.db.transaction(async (tx) => {
+      // Flip the status only if it is still confirmed, so concurrent requests
+      // cannot write two reversal ledger entries.
+      const [flipped] = await tx
+        .update(contributionRecords)
+        .set({ status: "reversed" })
+        .where(and(eq(contributionRecords.id, record.id), eq(contributionRecords.status, "confirmed")))
+        .returning({ id: contributionRecords.id });
+      const reversed = { ...record, status: "reversed" as const };
+      if (!flipped) return reversed;
+
+      const recorder = await tx.query.users.findFirst({
+        columns: { id: true },
+        where: eq(users.id, userId),
+      });
       if (!recorder) throw new NotFoundException({ code: "USER_NOT_FOUND", message: "User not found." });
-      await manager.save(
-        manager.create(LedgerEntry, {
-          id: randomUUID(),
-          business: record.business,
-          group: record.group,
-          member: record.member,
-          eventType: "reversal",
-          referenceType: "contribution_record",
-          referenceId: record.id,
-          amountKobo: record.amountKobo,
-          currency: "NGN",
-          direction: "debit",
-          reversalOfId: record.id,
-          createdBy: recorder,
-        }),
-      );
-      if (record.due) await this.refreshDueStatus(manager, record.due);
-      return { ...record, reversalReason: reason?.trim() || null };
+      await tx.insert(ledgerEntries).values({
+        id: randomUUID(),
+        businessId: record.business.id,
+        groupId: record.group.id,
+        memberId: record.member.id,
+        eventType: "reversal",
+        referenceType: "contribution_record",
+        referenceId: record.id,
+        amountKobo: record.amountKobo,
+        currency: "NGN",
+        direction: "debit",
+        reversalOfId: record.id,
+        createdById: recorder.id,
+      });
+      if (record.due) await this.refreshDueStatus(tx, record.due.id);
+      return { ...reversed, reversalReason: reason?.trim() || null };
     });
   }
 
   async list(userId: string, groupId?: string, memberId?: string) {
-    let where: Record<string, unknown>[] = [];
+    let where: SQL | undefined;
     if (groupId) {
-      const group = await this.getAuthorizedGroup(userId, groupId);
-      const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(
-        userId,
-        group.business.id,
-      );
+      const group = await this.authorizedGroup(userId, groupId);
+      const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(userId, group.business.id);
       if (!hasBusinessAccess && memberId && memberId !== userId) {
         throw new ForbiddenException({
           code: "CONTRIBUTION_ACCESS_DENIED",
           message: "Group members can only view their own contributions.",
         });
       }
-      where = [
-        {
-          group: { id: group.id },
-          ...(!hasBusinessAccess ? { member: { id: userId } } : {}),
-          ...(memberId ? { member: { id: memberId } } : {}),
-        },
-      ];
-    }
-    if (!groupId && memberId === userId) {
-      where = [{ member: { id: userId } }];
-    } else if (!groupId && memberId) {
-      const memberRecords = await this.records.find({
-        where: { member: { id: memberId } },
-        relations: { business: true },
-        take: 1,
-      });
-      if (userId !== memberId) {
-        if (memberRecords.length === 0) return [];
-        await this.businessPolicy.requireMembership(userId, memberRecords[0]!.business.id);
-      }
-      where = [{ member: { id: memberId } }];
-    }
-    if (!groupId && !memberId) {
-      const [businesses, memberships] = await Promise.all([
+      const visibleMember = memberId ?? (hasBusinessAccess ? undefined : userId);
+      where = and(
+        eq(contributionRecords.groupId, group.id),
+        visibleMember ? eq(contributionRecords.memberId, visibleMember) : undefined,
+      );
+    } else if (memberId === userId) {
+      where = eq(contributionRecords.memberId, userId);
+    } else if (memberId) {
+      // Another member's history: only records from businesses the requester
+      // is an active member of. A member can belong to groups in several
+      // businesses, and each business sees only its own records.
+      const userBusinesses = await this.businessPolicy.list(userId);
+      if (userBusinesses.length === 0) return [];
+      where = and(
+        eq(contributionRecords.memberId, memberId),
+        inArray(
+          contributionRecords.businessId,
+          userBusinesses.map((business) => business.id),
+        ),
+      );
+    } else {
+      const [userBusinesses, memberships] = await Promise.all([
         this.businessPolicy.list(userId),
-        this.members.find({
-          where: { user: { id: userId }, status: "active" },
-          relations: { group: true },
+        this.db.query.groupMembers.findMany({
+          columns: { groupId: true },
+          where: and(eq(groupMembers.userId, userId), eq(groupMembers.status, "active")),
         }),
       ]);
-      where = [
-        ...businesses.map((business) => ({ business: { id: business.id } })),
-        ...memberships.map((membership) => ({
-          group: { id: membership.group.id },
-          member: { id: userId },
-        })),
-      ];
-      if (where.length === 0) return [];
+      if (userBusinesses.length === 0 && memberships.length === 0) return [];
+      where = or(
+        ...userBusinesses.map((business) => eq(contributionRecords.businessId, business.id)),
+        ...memberships.map((membership) =>
+          and(
+            eq(contributionRecords.groupId, membership.groupId),
+            eq(contributionRecords.memberId, userId),
+          ),
+        ),
+      );
     }
-    const records = await this.records.find({
+
+    return this.db.query.contributionRecords.findMany({
+      columns: contributionColumns,
       where,
-      relations: { group: true, member: true, due: true, recordedBy: true },
-      order: { recordedAt: "DESC" },
+      with: {
+        group: { columns: groupColumns },
+        member: { columns: userSummaryColumns },
+        due: { columns: dueColumns },
+        recordedBy: { columns: { id: true, fullName: true } },
+      },
+      orderBy: desc(contributionRecords.recordedAt),
     });
-    return records.map((record) => ({
-      ...record,
-      member: {
-        id: record.member.id,
-        fullName: record.member.fullName,
-        email: record.member.email,
-        phone: record.member.phone,
-      },
-      recordedBy: {
-        id: record.recordedBy.id,
-        fullName: record.recordedBy.fullName,
-      },
-    }));
   }
 
   async get(userId: string, recordId: string) {
-    const record = await this.records.findOne({
-      where: { id: recordId },
-      relations: { business: true, group: true, member: true, due: true, recordedBy: true },
+    const record = await this.db.query.contributionRecords.findFirst({
+      columns: contributionColumns,
+      where: eq(contributionRecords.id, recordId),
+      with: recordDetail,
     });
     if (!record) throw new NotFoundException({ code: "CONTRIBUTION_NOT_FOUND", message: "Contribution not found." });
     await this.businessPolicy.requireMembership(userId, record.business.id);
     return record;
   }
 
-  private async getAuthorizedGroup(userId: string, groupId: string, roles?: string[]) {
-    const group = await this.groups.findOne({
-      where: { id: groupId },
-      relations: { business: true },
-    });
-    if (!group) throw new NotFoundException({ code: "GROUP_NOT_FOUND", message: "Group not found." });
-    if (roles) {
-      await this.businessPolicy.requireRole(userId, group.business.id, roles);
-    } else {
-      const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(
-        userId,
-        group.business.id,
-      );
-      if (!hasBusinessAccess) {
-        const hasGroupMembership = await this.members.findOne({
-          where: { group: { id: groupId }, user: { id: userId }, status: "active" },
-          select: { id: true },
-        });
-        if (!hasGroupMembership) {
-          throw new ForbiddenException({
-            code: "GROUP_ACCESS_DENIED",
-            message: "You do not have access to this group.",
-          });
-        }
-      }
-    }
-    return group;
+  private authorizedGroup(userId: string, groupId: string, roles?: string[]) {
+    return findAuthorizedGroup(this.db, this.businessPolicy, userId, groupId, roles);
   }
 
-  private async createInitialDues(plan: ContributionPlan) {
-    const activeMembers = await this.members.find({
-      where: { group: { id: plan.group.id }, status: "active" },
-      relations: { user: true },
+  /** Returns the record an earlier request with the same idempotency key created. */
+  private async findIdempotentResult(scope: string, key: string) {
+    const existing = await this.db.query.idempotencyKeys.findFirst({
+      columns: { resourceId: true },
+      where: and(eq(idempotencyKeys.scope, scope), eq(idempotencyKeys.key, key)),
     });
-    for (const membership of activeMembers) {
-      const periodStart = plan.startDate;
-      const dueDate = this.calculateDueDate(periodStart, plan.dueDay);
-      await this.dues.save(
-        this.dues.create({
-          id: randomUUID(),
-          group: plan.group,
-          plan,
-          member: membership.user,
-          periodStart,
-          dueDate,
-          expectedAmountKobo: plan.amountKobo,
-          status: "pending",
-        }),
-      );
-    }
+    if (!existing) return undefined;
+    return this.db.query.contributionRecords.findFirst({
+      columns: contributionColumns,
+      where: eq(contributionRecords.id, existing.resourceId),
+    });
+  }
+
+  private async createInitialDues(tx: DbExecutor, plan: typeof contributionPlans.$inferSelect) {
+    const activeMembers = await tx.query.groupMembers.findMany({
+      columns: { userId: true },
+      where: and(eq(groupMembers.groupId, plan.groupId), eq(groupMembers.status, "active")),
+    });
+    if (activeMembers.length === 0) return;
+    const dueDate = this.calculateDueDate(plan.startDate, plan.dueDay);
+    await tx.insert(contributionDues).values(
+      activeMembers.map((membership) => ({
+        id: randomUUID(),
+        groupId: plan.groupId,
+        planId: plan.id,
+        memberId: membership.userId,
+        periodStart: plan.startDate,
+        dueDate,
+        expectedAmountKobo: plan.amountKobo,
+        status: "pending" as const,
+      })),
+    );
   }
 
   private calculateDueDate(periodStart: string, dueDay: number): string {
@@ -357,19 +370,23 @@ export class ContributionsService {
     return date.toISOString().slice(0, 10);
   }
 
-  private async refreshDueStatus(manager: import("typeorm").EntityManager, due: ContributionDue) {
-    const dueRow = await manager.findOne(ContributionDue, { where: { id: due.id } });
-    if (!dueRow) return;
-    const confirmed = await manager
-      .createQueryBuilder(ContributionRecord, "record")
-      .select("COALESCE(SUM(record.amountKobo), 0)", "sum")
-      .where("record.dueId = :dueId", { dueId: due.id })
-      .andWhere("record.status = :status", { status: "confirmed" })
-      .getRawOne<{ sum: string }>();
-    const paid = BigInt(confirmed?.sum ?? "0");
-    const expected = BigInt(dueRow.expectedAmountKobo);
-    dueRow.status =
-      paid >= expected ? "paid" : paid > 0n ? "partially_paid" : "pending";
-    await manager.save(dueRow);
+  private async confirmedTotal(tx: DbExecutor, dueId: string): Promise<bigint> {
+    const [result] = await tx
+      .select({ sum: sql<string>`coalesce(sum(${contributionRecords.amountKobo}), 0)` })
+      .from(contributionRecords)
+      .where(and(eq(contributionRecords.dueId, dueId), eq(contributionRecords.status, "confirmed")));
+    return BigInt(result?.sum ?? "0");
+  }
+
+  private async refreshDueStatus(tx: DbExecutor, dueId: string) {
+    const due = await tx.query.contributionDues.findFirst({
+      columns: { expectedAmountKobo: true },
+      where: eq(contributionDues.id, dueId),
+    });
+    if (!due) return;
+    const paid = await this.confirmedTotal(tx, dueId);
+    const expected = BigInt(due.expectedAmountKobo);
+    const status = paid >= expected ? "paid" : paid > 0n ? "partially_paid" : "pending";
+    await tx.update(contributionDues).set({ status }).where(eq(contributionDues.id, dueId));
   }
 }

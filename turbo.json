@@ -17,7 +17,12 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["PORT", "CORS_ORIGIN", "SERVER_URL"]
+      "passThroughEnv": [
+        "PORT",
+        "CORS_ORIGIN",
+        "SERVER_URL_LOCAL",
+        "SERVER_URL_PRODUCTION"
+      ]
     }
   }
 }

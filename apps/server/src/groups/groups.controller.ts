@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, Version } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Patch, Post, UseGuards, Version } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { CurrentUser } from "../common/current-user.decorator.js";
+import { IdParam, OptionalIdQuery } from "../common/uuid.js";
 import type { AuthenticatedUser } from "../common/current-user.decorator.js";
 import { AddGroupMemberDto } from "./dto/add-group-member.dto.js";
 import { CreateGroupDto } from "./dto/create-group.dto.js";
@@ -20,7 +21,7 @@ export class GroupsController {
 
   @Get()
   @Version("1")
-  list(@CurrentUser() user: AuthenticatedUser, @Query("businessId") businessId?: string) {
+  list(@CurrentUser() user: AuthenticatedUser, @OptionalIdQuery("businessId") businessId?: string) {
     return this.groups.list(user.userId, businessId);
   }
 
@@ -32,31 +33,31 @@ export class GroupsController {
 
   @Get(":id")
   @Version("1")
-  get(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+  get(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string) {
     return this.groups.get(user.userId, id);
   }
 
   @Patch(":id")
   @Version("1")
-  update(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string, @Body() dto: UpdateGroupDto) {
+  update(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: UpdateGroupDto) {
     return this.groups.update(user.userId, id, dto);
   }
 
   @Post(":id/archive")
   @Version("1")
-  archive(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+  archive(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string) {
     return this.groups.archive(user.userId, id);
   }
 
   @Get(":id/members")
   @Version("1")
-  members(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+  members(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string) {
     return this.groups.listMembers(user.userId, id);
   }
 
   @Post(":id/members")
   @Version("1")
-  addMember(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string, @Body() dto: AddGroupMemberDto) {
+  addMember(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: AddGroupMemberDto) {
     return this.groups.addMember(user.userId, id, dto);
   }
 
@@ -64,15 +65,15 @@ export class GroupsController {
   @Version("1")
   endMembership(
     @CurrentUser() user: AuthenticatedUser,
-    @Param("id") id: string,
-    @Param("memberId") memberId: string,
+    @IdParam() id: string,
+    @IdParam("memberId") memberId: string,
   ) {
     return this.groups.endMembership(user.userId, id, memberId);
   }
 
   @Get(":id/summary")
   @Version("1")
-  summary(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+  summary(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string) {
     return this.groups.summary(user.userId, id);
   }
 }
