@@ -16,16 +16,22 @@ export type ServerHealthResult =
   | { ok: true; data: ServerHealth }
   | { ok: false; error: string };
 
-function getApiBaseUrl(): string {
-  if (typeof window === "undefined") {
-    return process.env.SERVER_URL ?? "http://localhost:4000";
+function getServerBaseUrl(): URL {
+  const configuredUrl = process.env.SERVER_URL;
+  if (configuredUrl) {
+    return new URL(configuredUrl.endsWith("/") ? configuredUrl : `${configuredUrl}/`);
   }
-  return "";
+  if (process.env.NODE_ENV !== "production") {
+    return new URL("http://localhost:4000/");
+  }
+  throw new Error("Missing required SERVER_URL service binding.");
 }
 
 export async function fetchServerHealth(): Promise<ServerHealthResult> {
-  const url = `${getApiBaseUrl()}/api/health`;
   try {
+    const url = typeof window === "undefined"
+      ? new URL("api/health", getServerBaseUrl())
+      : "/api/health";
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) {
       return {

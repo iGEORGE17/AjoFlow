@@ -27,8 +27,15 @@ type AuthResponseBody = {
   [key: string]: unknown;
 };
 
-function getServerUrl(): string {
-  return process.env.SERVER_URL ?? "http://localhost:4000";
+function getServerBaseUrl(): URL {
+  const configuredUrl = process.env.SERVER_URL;
+  if (configuredUrl) {
+    return new URL(configuredUrl.endsWith("/") ? configuredUrl : `${configuredUrl}/`);
+  }
+  if (process.env.NODE_ENV !== "production") {
+    return new URL("http://localhost:4000/");
+  }
+  throw new Error("Missing required SERVER_URL service binding.");
 }
 
 function getTokens(body: unknown): { accessToken: string; refreshToken: string } | null {
@@ -88,7 +95,6 @@ export async function proxyToServer(
   const pathSuffix =
     pathSegments.length > 0 ? `/${pathSegments.join("/")}` : "";
   const endpoint = pathSegments.join("/");
-  const targetUrl = `${getServerUrl()}/api${pathSuffix}${request.nextUrl.search}`;
 
   const headers = new Headers();
   request.headers.forEach((value, key) => {
@@ -112,6 +118,11 @@ export async function proxyToServer(
   }
 
   try {
+    const serverBaseUrl = getServerBaseUrl();
+    const targetUrl = new URL(
+      `api${pathSuffix}${request.nextUrl.search}`,
+      serverBaseUrl,
+    );
     const fetchUpstream = (authHeaders: Headers) =>
       fetch(targetUrl, {
         method: request.method,
@@ -128,7 +139,7 @@ export async function proxyToServer(
       refreshToken &&
       !AUTH_ENDPOINTS.has(endpoint)
     ) {
-      const refreshResponse = await fetch(`${getServerUrl()}/api/v1/auth/refresh`, {
+      const refreshResponse = await fetch(new URL("api/v1/auth/refresh", serverBaseUrl), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ refreshToken }),
