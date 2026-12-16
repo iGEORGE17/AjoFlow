@@ -26,7 +26,7 @@ Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
 
 ## Local PostgreSQL
 
-If you don't have a `.env` yet, copy `.env.example` to `.env`. Then start the database and create the schema:
+All apps read a single `.env` file at the repo root. Start the database and create the schema:
 
 ```sh
 docker compose up -d postgres
@@ -81,7 +81,7 @@ cd apps/server
 DATABASE_URL='postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' pnpm db:migrate
 ```
 
-Use the Supabase **Session pooler** string (port 5432) for migrations; the advisory lock needs a stable connection. The app itself uses the Transaction pooler (port 6543), set as `DATABASE_URL` in the Vercel server environment. See `.env.example` for the optional `DB_SSL_CA` and `DB_POOL_MAX` settings.
+Use the Supabase **Session pooler** string (port 5432) for migrations; the advisory lock needs a stable connection. The app itself uses the Transaction pooler (port 6543), set as `DATABASE_URL` in the Vercel server environment.
 
 ### Utilities
 

@@ -11,11 +11,11 @@
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test dist-test/test/**/*.spec.js",
-    "test:e2e": "tsc -p tsconfig.test.json && node --env-file-if-exists=.env --env-file-if-exists=../../.env --test --test-concurrency=1 \"dist-test/test/e2e/*.e2e.js\"",
+    "test:e2e": "tsc -p tsconfig.test.json && node --env-file-if-exists=../../.env --test --test-concurrency=1 \"dist-test/test/e2e/*.e2e.js\"",
     "db:generate": "drizzle-kit generate",
     "db:generate:custom": "drizzle-kit generate --custom",
     "db:check": "drizzle-kit check",
-    "db:migrate": "pnpm build && node --env-file-if-exists=.env --env-file-if-exists=../../.env dist/database/migrate.js"
+    "db:migrate": "pnpm build && node --env-file-if-exists=../../.env dist/database/migrate.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

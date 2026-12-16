@@ -13,7 +13,8 @@ import { PayoutsModule } from "./payouts/payouts.module.js";
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ["../../.env", ".env"],
+      // The monorepo shares one .env file at the repo root.
+      envFilePath: "../../.env",
     }),
     DatabaseModule,
     AuthModule,
