@@ -8,6 +8,13 @@
       "when": 1797424324906,
       "tag": "0000_initial_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797440582809,
+      "tag": "0001_group_invitation_flows",
+      "breakpoints": true
     }
   ]
 }

@@ -50,6 +50,20 @@ type GroupMembership = {
   role: "member" | "organizer";
 };
 
+const PENDING_INVITATION_PATH_KEY = "ajoflow_pending_invitation_path";
+
+function consumePendingInvitationPath(): string | null {
+  try {
+    const path = window.sessionStorage.getItem(PENDING_INVITATION_PATH_KEY);
+    window.sessionStorage.removeItem(PENDING_INVITATION_PATH_KEY);
+    return path && (path === "/join" || path.startsWith("/join?") || path.startsWith("/join/"))
+      ? path
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function postApi<T>(path: string, payload: unknown): Promise<T> {
   const response = await fetch(`/api/v1/${path}`, {
     method: "POST",
@@ -171,10 +185,11 @@ export default function Home() {
           businesses.some((business) =>
             ["owner", "admin", "staff"].includes(business.membershipRole),
           );
-        const destination =
+        const destination = consumePendingInvitationPath() ?? (
           isGroupMember || (groups.length > 0 && !isOrganizer)
             ? "/member-portal"
-            : "/dashboard";
+            : "/dashboard"
+        );
         router.replace(destination);
         router.refresh();
         return;
@@ -187,22 +202,25 @@ export default function Home() {
         password: String(formData.get("register-password") ?? ""),
       });
 
-      try {
-        await postApi("businesses", {
-          name: String(formData.get("group-name") ?? "").trim(),
-          businessType: "savings_group",
-        });
-      } catch (error) {
-        setView("login");
-        setNotice(
-          `Your account was created, but workspace setup failed: ${
-            error instanceof Error ? error.message : "unknown error"
-          } Sign in to continue.`,
-        );
-        return;
+      const invitationPath = consumePendingInvitationPath();
+      if (!invitationPath) {
+        try {
+          await postApi("businesses", {
+            name: String(formData.get("group-name") ?? "").trim(),
+            businessType: "savings_group",
+          });
+        } catch (error) {
+          setView("login");
+          setNotice(
+            `Your account was created, but workspace setup failed: ${
+              error instanceof Error ? error.message : "unknown error"
+            } Sign in to continue.`,
+          );
+          return;
+        }
       }
 
-      router.replace("/welcome");
+      router.replace(invitationPath ?? "/welcome");
       router.refresh();
     } catch (error) {
       setNotice(

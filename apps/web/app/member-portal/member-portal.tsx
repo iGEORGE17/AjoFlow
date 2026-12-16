@@ -156,7 +156,7 @@ function MemberPortal() {
             icon={<FiLayers aria-hidden="true" />}
             title="You haven’t joined a savings group yet"
             description="When you join a group, your contribution dues, payout schedule, and confirmed receipts will appear here."
-            primaryAction={<Link className={styles.emptyPrimary} href="/welcome">Continue</Link>}
+            primaryAction={<Link className={styles.emptyPrimary} href="/join">Join a group</Link>}
             secondaryAction={<Link className={styles.emptySecondary} href="/dashboard">Organizer workspace</Link>}
           /> : <>
             <section aria-label="Your savings summary" className={styles.metrics}>

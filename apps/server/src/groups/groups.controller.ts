@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Patch, Post, UseGuards, Version } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards, Version } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { CurrentUser } from "../common/current-user.decorator.js";
 import { IdParam, OptionalIdQuery } from "../common/uuid.js";
@@ -29,6 +29,18 @@ export class GroupsController {
   @Version("1")
   listMyMemberships(@CurrentUser() user: AuthenticatedUser) {
     return this.groups.listMyMemberships(user.userId);
+  }
+
+  @Get("invitations/:code")
+  @Version("1")
+  previewInvitation(@Param("code") code: string) {
+    return this.groups.previewInvitation(code);
+  }
+
+  @Post("invitations/:code/accept")
+  @Version("1")
+  acceptInvitation(@CurrentUser() user: AuthenticatedUser, @Param("code") code: string) {
+    return this.groups.acceptInvitation(user.userId, code);
   }
 
   @Get(":id")

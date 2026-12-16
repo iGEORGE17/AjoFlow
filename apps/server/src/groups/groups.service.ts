@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { BusinessesService } from "../businesses/businesses.service.js";
 import {
   businessColumns,
@@ -14,6 +14,7 @@ import { type Database, InjectDb } from "../database/database.module.js";
 import {
   businesses,
   contributionDues,
+  contributionPlans,
   contributionRecords,
   groupMembers,
   groups,
@@ -42,22 +43,31 @@ export class GroupsService {
       where: eq(users.id, userId),
     });
     if (!business || !creator) throw new NotFoundException({ code: "NOT_FOUND", message: "Business or user not found." });
-    const [group] = await this.db
-      .insert(groups)
-      .values({
-        id: randomUUID(),
-        businessId: business.id,
-        name: dto.name.trim(),
-        description: dto.description?.trim() ?? null,
-        groupType: dto.groupType,
-        currency: "NGN",
-        status: dto.status ?? "draft",
-        startDate: dto.startDate ?? null,
-        endDate: dto.endDate ?? null,
-        createdById: creator.id,
-      })
-      .returning();
-    return { ...omit(group!, groupColumns), business, createdBy: creator };
+    let group: typeof groups.$inferSelect | undefined;
+    for (let attempt = 0; attempt < 5 && !group; attempt += 1) {
+      const [created] = await this.db
+        .insert(groups)
+        .values({
+          id: randomUUID(),
+          inviteCode: `AJF-${randomBytes(4).toString("hex").toUpperCase()}`,
+          businessId: business.id,
+          name: dto.name.trim(),
+          description: dto.description?.trim() ?? null,
+          maxMembers: dto.maxMembers ?? 12,
+          paymentMethod: dto.paymentMethod ?? "both",
+          groupType: dto.groupType,
+          currency: "NGN",
+          status: dto.status ?? "draft",
+          startDate: dto.startDate ?? null,
+          endDate: dto.endDate ?? null,
+          createdById: creator.id,
+        })
+        .onConflictDoNothing({ target: groups.inviteCode })
+        .returning();
+      group = created;
+    }
+    if (!group) throw new ConflictException({ code: "INVITE_CODE_UNAVAILABLE", message: "Unable to reserve an invitation code. Please try again." });
+    return { ...omit(group, groupColumns), business, createdBy: creator };
   }
 
   async list(userId: string, businessId?: string) {
@@ -98,6 +108,108 @@ export class GroupsService {
       columns: { groupId: true, role: true },
       where: and(eq(groupMembers.userId, userId), eq(groupMembers.status, "active")),
       orderBy: desc(groupMembers.joinedAt),
+    });
+  }
+
+  async previewInvitation(inviteCode: string) {
+    const normalizedCode = inviteCode.trim().toUpperCase();
+    const group = await this.db.query.groups.findFirst({
+      columns: groupColumns,
+      where: eq(groups.inviteCode, normalizedCode),
+      with: {
+        business: { columns: businessColumns },
+        createdBy: { columns: userSummaryColumns },
+      },
+    });
+    if (!group) throw new NotFoundException({ code: "INVITATION_NOT_FOUND", message: "We couldn’t find a group with that invitation code." });
+
+    const [activeMemberCount, plan] = await Promise.all([
+      this.db.$count(groupMembers, and(eq(groupMembers.groupId, group.id), eq(groupMembers.status, "active"))),
+      this.db.query.contributionPlans.findFirst({
+        columns: { id: true, amountKobo: true, frequency: true, startDate: true, dueDay: true, gracePeriodDays: true },
+        where: and(eq(contributionPlans.groupId, group.id), eq(contributionPlans.status, "active")),
+        orderBy: desc(contributionPlans.createdAt),
+      }),
+    ]);
+    return {
+      group,
+      organizer: group.createdBy,
+      business: { name: group.business.name },
+      activeMemberCount,
+      spotsRemaining: Math.max(group.maxMembers - activeMemberCount, 0),
+      contributionPlan: plan ?? null,
+      nextDueDate: plan ? this.calculateDueDate(plan.startDate, plan.dueDay) : null,
+      canJoin: group.status === "active" && activeMemberCount < group.maxMembers,
+      joinBlockedReason: group.status !== "active"
+        ? "The organizer hasn’t opened this group for members yet."
+        : activeMemberCount >= group.maxMembers
+          ? "This group has reached its member limit."
+          : null,
+    };
+  }
+
+  async acceptInvitation(userId: string, inviteCode: string) {
+    const normalizedCode = inviteCode.trim().toUpperCase();
+    return this.db.transaction(async (tx) => {
+      const [lockedGroup] = await tx
+        .select({ id: groups.id })
+        .from(groups)
+        .where(eq(groups.inviteCode, normalizedCode))
+        .for("update");
+      if (!lockedGroup) throw new NotFoundException({ code: "INVITATION_NOT_FOUND", message: "We couldn’t find a group with that invitation code." });
+
+      const group = await tx.query.groups.findFirst({
+        columns: groupColumns,
+        where: eq(groups.id, lockedGroup.id),
+      });
+      if (!group) throw new NotFoundException({ code: "GROUP_NOT_FOUND", message: "The invited group is no longer available." });
+      if (group.status !== "active") {
+        throw new ConflictException({ code: "GROUP_NOT_OPEN", message: "The organizer hasn’t opened this group for members yet." });
+      }
+
+      const existingMembership = await tx.query.groupMembers.findFirst({
+        where: and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, userId)),
+      });
+      if (existingMembership?.status === "active") {
+        const activeMembers = await tx.query.groupMembers.findMany({
+          columns: { id: true },
+          where: and(eq(groupMembers.groupId, group.id), eq(groupMembers.status, "active")),
+          orderBy: asc(groupMembers.joinedAt),
+        });
+        return { membershipId: existingMembership.id, memberNumber: activeMembers.findIndex((item) => item.id === existingMembership.id) + 1, alreadyMember: true, group: { id: group.id, name: group.name, inviteCode: group.inviteCode } };
+      }
+
+      const activeMemberCount = await tx.$count(groupMembers, and(eq(groupMembers.groupId, group.id), eq(groupMembers.status, "active")));
+      if (activeMemberCount >= group.maxMembers) {
+        throw new ConflictException({ code: "GROUP_FULL", message: "This group has reached its member limit." });
+      }
+
+      const [membership] = existingMembership
+        ? await tx.update(groupMembers)
+          .set({ status: "active", role: "member", joinedAt: new Date() })
+          .where(eq(groupMembers.id, existingMembership.id))
+          .returning()
+        : await tx.insert(groupMembers)
+          .values({ id: randomUUID(), groupId: group.id, userId, role: "member", status: "active" })
+          .returning();
+
+      const plans = await tx.query.contributionPlans.findMany({
+        where: and(eq(contributionPlans.groupId, group.id), eq(contributionPlans.status, "active")),
+      });
+      for (const plan of plans) {
+        await tx.insert(contributionDues).values({
+          id: randomUUID(),
+          groupId: group.id,
+          planId: plan.id,
+          memberId: userId,
+          periodStart: plan.startDate,
+          dueDate: this.calculateDueDate(plan.startDate, plan.dueDay),
+          expectedAmountKobo: plan.amountKobo,
+          status: "pending",
+        }).onConflictDoNothing();
+      }
+
+      return { membershipId: membership!.id, memberNumber: activeMemberCount + 1, alreadyMember: false, group: { id: group.id, name: group.name, inviteCode: group.inviteCode } };
     });
   }
 
@@ -245,6 +357,12 @@ export class GroupsService {
       ),
     });
     return membership !== undefined;
+  }
+
+  private calculateDueDate(periodStart: string, dueDay: number): string {
+    const date = new Date(`${periodStart}T00:00:00Z`);
+    date.setUTCDate(Math.min(dueDay, 28));
+    return date.toISOString().slice(0, 10);
   }
 
   /** Updates a group and returns it with the relations it was loaded with. */

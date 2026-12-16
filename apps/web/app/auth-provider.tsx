@@ -36,6 +36,7 @@ type AuthApiResponse<T> = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const AUTH_USER_STORAGE_KEY = "ajoflow_authenticated_user";
+const PENDING_INVITATION_PATH_KEY = "ajoflow_pending_invitation_path";
 
 function isAuthenticatedUser(value: unknown): value is AuthenticatedUser {
   if (typeof value !== "object" || value === null) return false;
@@ -107,6 +108,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (await response.json()) as AuthApiResponse<AuthenticatedUser>;
 
       if (response.status === 401) {
+        if (pathname.startsWith("/join")) {
+          try {
+            window.sessionStorage.setItem(
+              PENDING_INVITATION_PATH_KEY,
+              `${window.location.pathname}${window.location.search}`,
+            );
+          } catch (storageError) {
+            console.warn("Unable to preserve the invitation link during sign-in.", storageError);
+          }
+        }
         setUser(null);
         persistUser(null);
         setState("unauthenticated");
@@ -132,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       setState("error");
     }
-  }, [router]);
+  }, [pathname, router]);
 
   useEffect(() => {
     if (pathname === "/") {

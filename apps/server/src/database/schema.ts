@@ -103,11 +103,16 @@ export const businessMemberships = pgTable(
 
 export const groups = pgTable("groups", {
   id: id(),
+  inviteCode: varchar({ length: 12 }).notNull().unique(),
   businessId: uuid()
     .notNull()
     .references(() => businesses.id, { onDelete: "cascade" }),
   name: varchar({ length: 160 }).notNull(),
   description: text(),
+  maxMembers: integer().notNull().default(12),
+  paymentMethod: varchar({ length: 16, enum: ["cash", "bank_transfer", "both"] })
+    .notNull()
+    .default("both"),
   groupType: varchar({
     length: 32,
     enum: ["rotational_ajo", "fixed_savings", "general_contribution", "cooperative"],

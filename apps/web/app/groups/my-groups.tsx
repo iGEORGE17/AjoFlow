@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   FiActivity,
@@ -8,8 +8,8 @@ import {
   FiBarChart2,
   FiBell,
   FiCalendar,
-  FiCheck,
   FiCreditCard,
+  FiCopy,
   FiDollarSign,
   FiGrid,
   FiHelpCircle,
@@ -21,6 +21,7 @@ import {
   FiPlus,
   FiRepeat,
   FiSearch,
+  FiShare2,
   FiSettings,
   FiShield,
   FiShoppingBag,
@@ -45,6 +46,7 @@ type SavingsGroup = {
   startDate: string | null;
   endDate: string | null;
   createdAt: string;
+  inviteCode: string;
 };
 
 type ApiGroup = {
@@ -56,6 +58,7 @@ type ApiGroup = {
   startDate: string | null;
   endDate: string | null;
   createdAt: string;
+  inviteCode: string;
 };
 
 type BusinessAccess = {
@@ -92,13 +95,6 @@ const groupTypeLabels: Record<ApiGroup["groupType"], GroupType> = {
   fixed_savings: "Fixed Savings",
   general_contribution: "General Contribution",
   cooperative: "Cooperative Contribution",
-};
-
-const groupTypeValues: Record<GroupType, ApiGroup["groupType"]> = {
-  "Rotating Ajo": "rotational_ajo",
-  "Fixed Savings": "fixed_savings",
-  "General Contribution": "general_contribution",
-  "Cooperative Contribution": "cooperative",
 };
 
 const groupStatusLabels: Record<ApiGroup["status"], GroupStatus> = {
@@ -153,17 +149,11 @@ function MyGroups() {
   const [businesses, setBusinesses] = useState<BusinessAccess[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
   const [typeFilter, setTypeFilter] = useState<GroupType | "All types">("All types");
   const [statusFilter, setStatusFilter] = useState<GroupStatus | "All statuses">("All statuses");
   const [searchQuery, setSearchQuery] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [notice, setNotice] = useState("");
-  const [groupName, setGroupName] = useState("");
-  const [description, setDescription] = useState("");
-  const [newGroupType, setNewGroupType] = useState<GroupType>("Rotating Ajo");
-  const [startDate, setStartDate] = useState("");
   const initials = getUserInitials(user?.fullName ?? "");
   const creatableBusiness = businesses.find((business) =>
     ["owner", "admin", "staff"].includes(business.membershipRole),
@@ -186,6 +176,7 @@ function MyGroups() {
           startDate: group.startDate,
           endDate: group.endDate,
           createdAt: group.createdAt,
+          inviteCode: group.inviteCode,
         })),
       );
       try {
@@ -237,44 +228,22 @@ function MyGroups() {
     setNotice(`${label} is not available in this workspace preview yet.`);
   }
 
-  function resetCreateForm() {
-    setGroupName("");
-    setDescription("");
-    setNewGroupType("Rotating Ajo");
-    setStartDate("");
+  async function copyInviteCode(inviteCode: string) {
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      setNotice(`Invitation code ${inviteCode} copied.`);
+    } catch {
+      setNotice(`Copy this invitation code: ${inviteCode}`);
+    }
   }
 
-  async function createGroup(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const businessId = creatableBusiness?.id;
-    if (!businessId || !groupName.trim()) {
-      setNotice("Create a business workspace before creating a group.");
-      return;
-    }
-
-    setIsSaving(true);
+  async function copyInviteLink(inviteCode: string) {
+    const inviteUrl = `${window.location.origin}/join?code=${encodeURIComponent(inviteCode)}`;
     try {
-      await requestApi<ApiGroup>("groups", {
-        method: "POST",
-        body: JSON.stringify({
-          businessId,
-          name: groupName.trim(),
-          description: description.trim() || undefined,
-          groupType: groupTypeValues[newGroupType],
-          startDate: startDate || undefined,
-        }),
-      });
-      setTypeFilter("All types");
-      setStatusFilter("All statuses");
-      setSearchQuery("");
-      setIsCreateOpen(false);
-      resetCreateForm();
-      setNotice("Your group has been created.");
-      await loadGroups();
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Unable to create the group.");
-    } finally {
-      setIsSaving(false);
+      await navigator.clipboard.writeText(inviteUrl);
+      setNotice("Invitation link copied.");
+    } catch {
+      setNotice(`Share this invitation link: ${inviteUrl}`);
     }
   }
 
@@ -429,8 +398,8 @@ function MyGroups() {
                 <p>You don’t belong to any savings groups yet. {canCreateGroups ? "Start a contribution circle or join an existing group using an invitation code." : "Join an existing group using an invitation code."}</p>
               </div>
               <div className={styles.emptyJourneyActions}>
-                {canCreateGroups && <button className={styles.createButton} onClick={() => setIsCreateOpen(true)} type="button"><FiPlus aria-hidden="true" /><span>Create a Group</span></button>}
-                <Link className={styles.emptyJoinButton} href="/welcome"><FiKey aria-hidden="true" /><span>Join a Group</span></Link>
+                {canCreateGroups && <Link className={styles.createButton} href="/groups/new"><FiPlus aria-hidden="true" /><span>Create a Group</span></Link>}
+                <Link className={styles.emptyJoinButton} href="/join"><FiKey aria-hidden="true" /><span>Join a Group</span></Link>
               </div>
               {canCreateGroups && <p className={styles.emptyJourneyHelp}>Need help getting started? <Link href="/onboarding">Read our quick organizer guide</Link>.</p>}
             </section>
@@ -441,7 +410,7 @@ function MyGroups() {
               <h1>My Groups</h1>
               <p>Manage your Ajo, Esusu, and cooperative thrift circles.</p>
             </div>
-            {canCreateGroups && <button className={styles.createButton} onClick={() => setIsCreateOpen(true)} type="button"><FiPlus aria-hidden="true" /><span>Create group</span></button>}
+            {canCreateGroups && <Link className={styles.createButton} href="/groups/new"><FiPlus aria-hidden="true" /><span>Create group</span></Link>}
           </section>
 
           <section className={styles.filters} aria-label="Group filters">
@@ -485,6 +454,7 @@ function MyGroups() {
                       </div>
                       <span className={styles.groupStatus}>{group.status}</span>
                     </header>
+                    <div className={styles.inviteCodeRow}><span>Invitation code <strong>{group.inviteCode}</strong></span><div><button onClick={() => void copyInviteCode(group.inviteCode)} type="button"><FiCopy aria-hidden="true" />Copy code</button><button onClick={() => void copyInviteLink(group.inviteCode)} type="button"><FiShare2 aria-hidden="true" />Copy link</button></div></div>
                     <div className={styles.groupCardFooter}>
                       <span><FiCalendar aria-hidden="true" />Starts: <strong>{formatGroupDate(group.startDate)}</strong></span>
                       <span>Created {formatGroupDate(group.createdAt)}</span>
@@ -498,7 +468,7 @@ function MyGroups() {
               <span><FiLayers aria-hidden="true" /></span>
               <h2>No groups match these filters</h2>
               <p>Try another group type or status.</p>
-              {canCreateGroups && <button className={styles.createButton} onClick={() => setIsCreateOpen(true)} type="button"><FiPlus aria-hidden="true" />Create group</button>}
+              {canCreateGroups && <Link className={styles.createButton} href="/groups/new"><FiPlus aria-hidden="true" />Create group</Link>}
             </section>
           )}
           </>
@@ -506,29 +476,6 @@ function MyGroups() {
         </main>
       </div>
 
-      {isCreateOpen && (
-        <div className={styles.modalBackdrop}>
-          <section className={styles.createModal} role="dialog" aria-modal="true" aria-labelledby="create-title">
-            <header className={styles.modalHeader}>
-              <div><h2 id="create-title">Create savings group</h2><p>Set the basic details for your new group.</p></div>
-              <button type="button" onClick={() => setIsCreateOpen(false)} aria-label="Close dialog"><FiX aria-hidden="true" /></button>
-            </header>
-            <form className={styles.createForm} onSubmit={createGroup}>
-              <label className={styles.fullField}><span>Group name <b>*</b></span><input onChange={(event) => setGroupName(event.currentTarget.value)} placeholder="e.g. December Ajo" required value={groupName} /></label>
-              <label className={styles.fullField}><span>Description <small>Optional</small></span><textarea onChange={(event) => setDescription(event.currentTarget.value)} placeholder="What is this group for?" rows={2} value={description} /></label>
-              <div className={styles.modalGrid}>
-                <label><span>Group type</span><select onChange={(event) => setNewGroupType(event.currentTarget.value as GroupType)} value={newGroupType}>{groupTypeOptions.map((type) => <option key={type}>{type}</option>)}</select></label>
-                <label><span>Start date</span><input onChange={(event) => setStartDate(event.currentTarget.value)} type="date" value={startDate} /></label>
-              </div>
-              <p className={styles.modalNote}><FiInfo aria-hidden="true" />You can add contribution plans and members after the group is created.</p>
-              <footer className={styles.modalActions}>
-                <button className={styles.cancelButton} onClick={() => setIsCreateOpen(false)} type="button">Cancel</button>
-                <button className={styles.primaryButton} disabled={isSaving} type="submit"><FiCheck aria-hidden="true" />{isSaving ? "Creating…" : "Create group"}</button>
-              </footer>
-            </form>
-          </section>
-        </div>
-      )}
     </div>
   );
 }

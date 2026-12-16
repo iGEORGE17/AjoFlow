@@ -2,20 +2,21 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FiArrowRight, FiBriefcase, FiCheck, FiCheckCircle, FiLayers, FiRepeat, FiUserPlus } from "react-icons/fi";
 import { getUserInitials, useAuth } from "../auth-provider";
 import styles from "./welcome.module.css";
 
 function Welcome() {
   const { user } = useAuth();
+  const router = useRouter();
   const [inviteCode, setInviteCode] = useState("");
-  const [inviteNotice, setInviteNotice] = useState(false);
   const displayName = user?.fullName || "George Okonkwo";
 
   function submitInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!inviteCode.trim()) return;
-    setInviteNotice(true);
+    router.push(`/join?code=${encodeURIComponent(inviteCode.trim().toUpperCase())}`);
   }
 
   return (
@@ -80,10 +81,9 @@ function Welcome() {
             </ul>
             <form className={styles.inviteForm} onSubmit={submitInvite}>
               <label className={styles.visuallyHidden} htmlFor="invite-code">Invitation code</label>
-              <input autoCapitalize="characters" autoComplete="off" id="invite-code" maxLength={32} onChange={(event) => { setInviteCode(event.currentTarget.value.toUpperCase()); setInviteNotice(false); }} placeholder="Paste invite code (e.g. AJF-DEC-8291)" spellCheck={false} value={inviteCode} />
+              <input autoCapitalize="characters" autoComplete="off" id="invite-code" maxLength={32} onChange={(event) => setInviteCode(event.currentTarget.value.toUpperCase())} placeholder="Paste invite code (e.g. AJF-1A2B3C4D)" spellCheck={false} value={inviteCode} />
               <button className={styles.joinButton} type="submit"><span>Join Circle</span><FiArrowRight aria-hidden="true" /></button>
             </form>
-            {inviteNotice && <div className={styles.inviteNotice} role="status"><span>Invite-code lookup isn’t connected yet.</span><Link href="/member-portal">Open the member portal preview<FiArrowRight aria-hidden="true" /></Link></div>}
           </article>
         </div>
       </section>

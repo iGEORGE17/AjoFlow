@@ -1,4 +1,4 @@
-import { IsDateString, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from "class-validator";
+import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from "class-validator";
 
 export class CreateGroupDto {
   @IsUUID()
@@ -12,6 +12,16 @@ export class CreateGroupDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(500)
+  maxMembers?: number;
+
+  @IsOptional()
+  @IsIn(["cash", "bank_transfer", "both"])
+  paymentMethod?: "cash" | "bank_transfer" | "both";
 
   @IsIn(["rotational_ajo", "fixed_savings", "general_contribution", "cooperative"])
   groupType!: "rotational_ajo" | "fixed_savings" | "general_contribution" | "cooperative";
