@@ -75,11 +75,6 @@ export default function WorkspaceShell({
     }
   }
 
-  function chooseUnavailableSection(label: string) {
-    setSidebarOpen(false);
-    setNotice(label === "Notifications" ? "You have 4 unread notifications in this preview." : `${label} is not available in this workspace preview yet.`);
-  }
-
   function renderNavigation() {
     return mainNavigation.map((item) => {
       const active = item.label === activeSection;
@@ -91,24 +86,16 @@ export default function WorkspaceShell({
         </>
       );
 
-      if ("href" in item) {
-        return (
-          <Link
-            aria-current={active ? "page" : undefined}
-            className={`${styles.navItem} ${active ? styles.navItemActive : ""}`}
-            href={item.href}
-            key={item.label}
-            onClick={() => setSidebarOpen(false)}
-          >
-            {content}
-          </Link>
-        );
-      }
-
       return (
-        <button className={styles.navItem} key={item.label} onClick={() => chooseUnavailableSection(item.label)} type="button">
+        <Link
+          aria-current={active ? "page" : undefined}
+          className={`${styles.navItem} ${active ? styles.navItemActive : ""}`}
+          href={item.href}
+          key={item.label}
+          onClick={() => setSidebarOpen(false)}
+        >
           {content}
-        </button>
+        </Link>
       );
     });
   }
@@ -129,8 +116,7 @@ export default function WorkspaceShell({
           <nav aria-label="Account navigation" className={styles.navigation}>
             {accountNavigation.map((item) => {
               const content = <><span className={styles.navIcon}>{item.icon}</span><span>{item.label}</span></>;
-              if ("href" in item) return <Link aria-current={item.label === activeSection ? "page" : undefined} className={`${styles.navItem} ${item.label === activeSection ? styles.navItemActive : ""}`} href={item.href} key={item.label} onClick={() => setSidebarOpen(false)}>{content}</Link>;
-              return <button className={styles.navItem} key={item.label} onClick={() => chooseUnavailableSection(item.label)} type="button">{content}</button>;
+              return <Link aria-current={item.label === activeSection ? "page" : undefined} className={`${styles.navItem} ${item.label === activeSection ? styles.navItemActive : ""}`} href={item.href} key={item.label} onClick={() => setSidebarOpen(false)}>{content}</Link>;
             })}
           </nav>
         </div>
@@ -138,7 +124,7 @@ export default function WorkspaceShell({
         <div className={styles.sidebarBottom}>
           <div className={styles.planCard}>
             <span className={styles.planIcon}><FiShield aria-hidden="true" /></span>
-            <span className={styles.planName}><strong>Professional Plan</strong><small>Workspace plan</small></span>
+            <span className={styles.planName}><strong>Starter Plan · Free</strong><small>Workspace plan</small></span>
             <Link href="/subscription" onClick={() => setSidebarOpen(false)}>Manage plan <FiArrowUpRight aria-hidden="true" /></Link>
           </div>
           <div className={styles.profileRow}>

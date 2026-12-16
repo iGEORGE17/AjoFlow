@@ -96,7 +96,7 @@ const supportTopics = [
 
 function HelpSupport() {
   const [query, setQuery] = useState("");
-  const [topic, setTopic] = useState(supportTopics[0]);
+  const [topic, setTopic] = useState(supportTopics[0] ?? "Something else");
   const [message, setMessage] = useState("");
   const [requestPreview, setRequestPreview] = useState<{ topic: string; message: string } | null>(null);
   const normalizedQuery = query.trim().toLocaleLowerCase();

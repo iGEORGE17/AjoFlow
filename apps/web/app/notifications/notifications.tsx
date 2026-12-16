@@ -7,6 +7,7 @@ import {
   FiCheck,
   FiCheckCircle,
   FiDollarSign,
+  FiBell,
   FiInfo,
   FiSearch,
   FiSettings,
@@ -81,7 +82,7 @@ const initialNotifications: NotificationItem[] = [
 ];
 
 const categories: CategoryFilter[] = ["All", "Contributions", "Payouts", "Members", "System"];
-const categoryStyles: Record<NotificationCategory, string> = {
+const categoryStyles: Record<NotificationCategory, string | undefined> = {
   Contributions: styles.iconContributions,
   Payouts: styles.iconPayouts,
   Members: styles.iconMembers,
@@ -148,7 +149,7 @@ function Notifications({ initialEmpty = false }: { initialEmpty?: boolean }) {
       <section className={styles.inbox} aria-label="Notifications" aria-live="polite">
         {filteredNotifications.map((notification) => (
           <article className={`${styles.notificationItem} ${notification.unread ? styles.unreadItem : ""}`} key={notification.id}>
-            <span className={`${styles.notificationIcon} ${categoryStyles[notification.category]}`}><CategoryIcon category={notification.category} /></span>
+            <span className={`${styles.notificationIcon} ${categoryStyles[notification.category] ?? ""}`}><CategoryIcon category={notification.category} /></span>
             <div className={styles.notificationContent}>
               <div className={styles.notificationTitleRow}><h2>{notification.title}</h2>{notification.unread && <span aria-label="Unread" className={styles.unreadDot} />}</div>
               <p>{notification.message}</p>
