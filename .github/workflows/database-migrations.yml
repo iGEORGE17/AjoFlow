@@ -23,12 +23,16 @@ on:
     paths:
       - "apps/server/**"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
       - ".github/workflows/database-migrations.yml"
   push:
     branches: [main]
     paths:
       - "apps/server/**"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
       - ".github/workflows/database-migrations.yml"
   workflow_dispatch:
 
