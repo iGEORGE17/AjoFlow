@@ -1,7 +1,7 @@
-import { IsIn, IsString } from "class-validator";
+import { IsIn, IsUUID } from "class-validator";
 
 export class InviteBusinessMemberDto {
-  @IsString()
+  @IsUUID()
   userId!: string;
 
   @IsIn(["admin", "staff", "viewer"])

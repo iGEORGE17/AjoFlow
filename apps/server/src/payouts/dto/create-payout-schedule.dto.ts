@@ -1,7 +1,7 @@
-import { IsDateString, IsInt, IsPositive, IsString, Min } from "class-validator";
+import { IsDateString, IsInt, IsPositive, IsUUID, Min } from "class-validator";
 
 export class CreatePayoutScheduleDto {
-  @IsString()
+  @IsUUID()
   memberId!: string;
 
   @IsInt()

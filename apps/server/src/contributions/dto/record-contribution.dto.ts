@@ -1,14 +1,14 @@
-import { IsIn, IsInt, IsOptional, IsPositive, IsString } from "class-validator";
+import { IsDateString, IsIn, IsInt, IsOptional, IsPositive, IsString, IsUUID } from "class-validator";
 
 export class RecordContributionDto {
-  @IsString()
+  @IsUUID()
   groupId!: string;
 
-  @IsString()
+  @IsUUID()
   memberId!: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   dueId?: string;
 
   @IsPositive()
@@ -31,6 +31,6 @@ export class RecordContributionDto {
   evidenceUrl?: string;
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   recordedAt?: string;
 }

@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards, Version } from "@nestjs/common";
+import { Body, Controller, Get, Patch, Post, UseGuards, Version } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { CurrentUser } from "../common/current-user.decorator.js";
+import { IdParam } from "../common/uuid.js";
 import type { AuthenticatedUser } from "../common/current-user.decorator.js";
 import { BusinessesService } from "./businesses.service.js";
 import { CreateBusinessDto } from "./dto/create-business.dto.js";
@@ -25,25 +26,25 @@ export class BusinessesController {
 
   @Get(":id")
   @Version("1")
-  get(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+  get(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string) {
     return this.businesses.get(user.userId, id);
   }
 
   @Patch(":id")
   @Version("1")
-  update(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string, @Body() dto: Partial<CreateBusinessDto>) {
+  update(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: Partial<CreateBusinessDto>) {
     return this.businesses.update(user.userId, id, dto);
   }
 
   @Get(":id/members")
   @Version("1")
-  members(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
+  members(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string) {
     return this.businesses.listMembers(user.userId, id);
   }
 
   @Post(":id/members")
   @Version("1")
-  invite(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string, @Body() dto: InviteBusinessMemberDto) {
+  invite(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: InviteBusinessMemberDto) {
     return this.businesses.inviteMember(user.userId, id, dto);
   }
 }

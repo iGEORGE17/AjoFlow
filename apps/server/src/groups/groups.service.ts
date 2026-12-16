@@ -1,15 +1,25 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { Repository } from "typeorm";
 import { BusinessesService } from "../businesses/businesses.service.js";
-import { Business } from "../entities/business.entity.js";
-import { Group } from "../entities/group.entity.js";
-import { GroupMember } from "../entities/group-member.entity.js";
-import { User } from "../entities/user.entity.js";
-import { ContributionDue } from "../entities/contribution-due.entity.js";
-import { ContributionRecord } from "../entities/contribution-record.entity.js";
-import { PayoutSchedule } from "../entities/payout-schedule.entity.js";
+import {
+  businessColumns,
+  groupColumns,
+  groupMemberColumns,
+  omit,
+  userColumns,
+  userSummaryColumns,
+} from "../database/columns.js";
+import { type Database, InjectDb } from "../database/database.module.js";
+import {
+  businesses,
+  contributionDues,
+  contributionRecords,
+  groupMembers,
+  groups,
+  payoutSchedules,
+  users,
+} from "../database/schema.js";
 import { AddGroupMemberDto } from "./dto/add-group-member.dto.js";
 import { CreateGroupDto } from "./dto/create-group.dto.js";
 import { UpdateGroupDto } from "./dto/update-group.dto.js";
@@ -17,25 +27,26 @@ import { UpdateGroupDto } from "./dto/update-group.dto.js";
 @Injectable()
 export class GroupsService {
   constructor(
-    @InjectRepository(Group) private readonly groups: Repository<Group>,
-    @InjectRepository(GroupMember) private readonly groupMembers: Repository<GroupMember>,
-    @InjectRepository(Business) private readonly businesses: Repository<Business>,
-    @InjectRepository(User) private readonly users: Repository<User>,
-    @InjectRepository(ContributionDue) private readonly dues: Repository<ContributionDue>,
-    @InjectRepository(ContributionRecord) private readonly contributionRecords: Repository<ContributionRecord>,
-    @InjectRepository(PayoutSchedule) private readonly payoutSchedules: Repository<PayoutSchedule>,
+    @InjectDb() private readonly db: Database,
     private readonly businessPolicy: BusinessesService,
   ) {}
 
   async create(userId: string, dto: CreateGroupDto) {
     await this.businessPolicy.requireRole(userId, dto.businessId, ["owner", "admin", "staff"]);
-    const business = await this.businesses.findOneBy({ id: dto.businessId });
-    const creator = await this.users.findOneBy({ id: userId });
+    const business = await this.db.query.businesses.findFirst({
+      columns: businessColumns,
+      where: eq(businesses.id, dto.businessId),
+    });
+    const creator = await this.db.query.users.findFirst({
+      columns: userColumns,
+      where: eq(users.id, userId),
+    });
     if (!business || !creator) throw new NotFoundException({ code: "NOT_FOUND", message: "Business or user not found." });
-    return this.groups.save(
-      this.groups.create({
+    const [group] = await this.db
+      .insert(groups)
+      .values({
         id: randomUUID(),
-        business,
+        businessId: business.id,
         name: dto.name.trim(),
         description: dto.description?.trim() ?? null,
         groupType: dto.groupType,
@@ -43,82 +54,69 @@ export class GroupsService {
         status: dto.status ?? "draft",
         startDate: dto.startDate ?? null,
         endDate: dto.endDate ?? null,
-        createdBy: creator,
-      }),
-    );
+        createdById: creator.id,
+      })
+      .returning();
+    return { ...omit(group!, groupColumns), business, createdBy: creator };
   }
 
   async list(userId: string, businessId?: string) {
     if (businessId) {
       await this.businessPolicy.requireMembership(userId, businessId);
-      return this.groups.find({
-        where: { business: { id: businessId } },
-        relations: { business: true },
-        order: { createdAt: "DESC" },
+      return this.db.query.groups.findMany({
+        columns: groupColumns,
+        where: eq(groups.businessId, businessId),
+        with: { business: { columns: businessColumns } },
+        orderBy: desc(groups.createdAt),
       });
     }
 
     const [businessMemberships, groupMemberships] = await Promise.all([
       this.businessPolicy.list(userId),
-      this.groupMembers.find({
-        where: { user: { id: userId }, status: "active" },
-        relations: { group: true },
+      this.db.query.groupMembers.findMany({
+        columns: { groupId: true },
+        where: and(eq(groupMembers.userId, userId), eq(groupMembers.status, "active")),
       }),
     ]);
     const businessIds = businessMemberships.map((membership) => membership.id);
-    const groupIds = [...new Set(groupMemberships.map((membership) => membership.group.id))];
+    const groupIds = [...new Set(groupMemberships.map((membership) => membership.groupId))];
     if (businessIds.length === 0 && groupIds.length === 0) return [];
 
-    const query = this.groups
-      .createQueryBuilder("group")
-      .leftJoinAndSelect("group.business", "business")
-      .orderBy("group.createdAt", "DESC");
-    if (businessIds.length > 0) {
-      query.where("business.id IN (:...businessIds)", { businessIds });
-    }
-    if (groupIds.length > 0) {
-      if (businessIds.length > 0) {
-        query.orWhere("group.id IN (:...groupIds)", { groupIds });
-      } else {
-        query.where("group.id IN (:...groupIds)", { groupIds });
-      }
-    }
-    return query.getMany();
+    return this.db.query.groups.findMany({
+      columns: groupColumns,
+      where: or(
+        businessIds.length > 0 ? inArray(groups.businessId, businessIds) : undefined,
+        groupIds.length > 0 ? inArray(groups.id, groupIds) : undefined,
+      ),
+      with: { business: { columns: businessColumns } },
+      orderBy: desc(groups.createdAt),
+    });
   }
 
   async listMyMemberships(userId: string) {
-    const memberships = await this.groupMembers.find({
-      where: { user: { id: userId }, status: "active" },
-      relations: { group: true },
-      order: { joinedAt: "DESC" },
+    return this.db.query.groupMembers.findMany({
+      columns: { groupId: true, role: true },
+      where: and(eq(groupMembers.userId, userId), eq(groupMembers.status, "active")),
+      orderBy: desc(groupMembers.joinedAt),
     });
-    return memberships.map((membership) => ({
-      groupId: membership.group.id,
-      role: membership.role,
-    }));
   }
 
   async get(userId: string, groupId: string) {
-    const group = await this.groups.findOne({
-      where: { id: groupId },
-      relations: { business: true, createdBy: true },
+    const group = await this.db.query.groups.findFirst({
+      columns: groupColumns,
+      where: eq(groups.id, groupId),
+      with: {
+        business: { columns: businessColumns },
+        createdBy: { columns: userColumns },
+      },
     });
     if (!group) throw new NotFoundException({ code: "GROUP_NOT_FOUND", message: "Group not found." });
-    const isBusinessMember = await this.businessPolicy.hasActiveMembership(
-      userId,
-      group.business.id,
-    );
-    if (!isBusinessMember) {
-      const isGroupMember = await this.groupMembers.findOne({
-        where: { group: { id: groupId }, user: { id: userId }, status: "active" },
-        select: { id: true },
+    const isBusinessMember = await this.businessPolicy.hasActiveMembership(userId, group.business.id);
+    if (!isBusinessMember && !(await this.isActiveGroupMember(userId, groupId))) {
+      throw new ForbiddenException({
+        code: "GROUP_ACCESS_DENIED",
+        message: "You do not have access to this group.",
       });
-      if (!isGroupMember) {
-        throw new ForbiddenException({
-          code: "GROUP_ACCESS_DENIED",
-          message: "You do not have access to this group.",
-        });
-      }
     }
     return group;
   }
@@ -126,103 +124,107 @@ export class GroupsService {
   async update(userId: string, groupId: string, dto: UpdateGroupDto) {
     const group = await this.get(userId, groupId);
     await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin", "staff"]);
-    if (dto.name !== undefined) group.name = dto.name.trim();
-    if (dto.description !== undefined) group.description = dto.description;
-    if (dto.status !== undefined) group.status = dto.status;
-    if (dto.startDate !== undefined) group.startDate = dto.startDate;
-    if (dto.endDate !== undefined) group.endDate = dto.endDate;
-    return this.groups.save(group);
+    return this.applyUpdate(group, {
+      ...(dto.name !== undefined && { name: dto.name.trim() }),
+      ...(dto.description !== undefined && { description: dto.description }),
+      ...(dto.status !== undefined && { status: dto.status }),
+      ...(dto.startDate !== undefined && { startDate: dto.startDate }),
+      ...(dto.endDate !== undefined && { endDate: dto.endDate }),
+    });
   }
 
   async archive(userId: string, groupId: string) {
     const group = await this.get(userId, groupId);
     await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin"]);
-    group.status = "archived";
-    return this.groups.save(group);
+    return this.applyUpdate(group, { status: "archived" });
   }
 
   async listMembers(userId: string, groupId: string) {
     await this.get(userId, groupId);
-    const memberships = await this.groupMembers.find({
-      where: { group: { id: groupId } },
-      relations: { user: true },
-      order: { joinedAt: "ASC" },
+    return this.db.query.groupMembers.findMany({
+      columns: { id: true, role: true, status: true, joinedAt: true },
+      where: eq(groupMembers.groupId, groupId),
+      with: { user: { columns: userSummaryColumns } },
+      orderBy: asc(groupMembers.joinedAt),
     });
-    return memberships.map((membership) => ({
-      id: membership.id,
-      role: membership.role,
-      status: membership.status,
-      joinedAt: membership.joinedAt,
-      user: {
-        id: membership.user.id,
-        fullName: membership.user.fullName,
-        email: membership.user.email,
-        phone: membership.user.phone,
-      },
-    }));
   }
 
   async addMember(userId: string, groupId: string, dto: AddGroupMemberDto) {
     const group = await this.get(userId, groupId);
     await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin", "staff"]);
-    const member = await this.users.findOneBy({ id: dto.userId });
+    const member = await this.db.query.users.findFirst({
+      columns: userColumns,
+      where: eq(users.id, dto.userId),
+    });
     if (!member) throw new NotFoundException({ code: "MEMBER_NOT_FOUND", message: "User not found." });
-    const existing = await this.groupMembers.findOne({
-      where: { group: { id: groupId }, user: { id: dto.userId } },
+    const existing = await this.db.query.groupMembers.findFirst({
+      where: and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, dto.userId)),
     });
     if (existing) {
       if (existing.status === "active") throw new ConflictException({ code: "MEMBER_EXISTS", message: "User is already a member." });
-      existing.status = "active";
-      existing.role = dto.role ?? "member";
-      return this.groupMembers.save(existing);
+      const [reactivated] = await this.db
+        .update(groupMembers)
+        .set({ status: "active", role: dto.role ?? "member" })
+        .where(eq(groupMembers.id, existing.id))
+        .returning();
+      return omit(reactivated!, groupMemberColumns);
     }
-    return this.groupMembers.save(
-      this.groupMembers.create({
+    const [membership] = await this.db
+      .insert(groupMembers)
+      .values({
         id: randomUUID(),
-        group,
-        user: member,
+        groupId,
+        userId: member.id,
         role: dto.role ?? "member",
         status: "active",
-      }),
-    );
+      })
+      .returning();
+    return { ...omit(membership!, groupMemberColumns), group, user: member };
   }
 
   async endMembership(userId: string, groupId: string, memberId: string) {
     const group = await this.get(userId, groupId);
     await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin", "staff"]);
-    const membership = await this.groupMembers.findOne({
-      where: { id: memberId, group: { id: groupId } },
-    });
+    const [membership] = await this.db
+      .update(groupMembers)
+      .set({ status: "removed" })
+      .where(and(eq(groupMembers.id, memberId), eq(groupMembers.groupId, groupId)))
+      .returning();
     if (!membership) throw new NotFoundException({ code: "MEMBERSHIP_NOT_FOUND", message: "Group membership not found." });
-    membership.status = "removed";
-    return this.groupMembers.save(membership);
+    return omit(membership, groupMemberColumns);
   }
 
   async summary(userId: string, groupId: string) {
     const group = await this.get(userId, groupId);
-    const activeMembers = await this.groupMembers.count({
-      where: { group: { id: groupId }, status: "active" },
-    });
-    const dueResult = await this.dues
-      .createQueryBuilder("due")
-      .select("COALESCE(SUM(due.expectedAmountKobo), 0)", "sum")
-      .where("due.groupId = :groupId", { groupId })
-      .getRawOne<{ sum: string }>();
-    const recordResult = await this.contributionRecords
-      .createQueryBuilder("record")
-      .select("COALESCE(SUM(record.amountKobo), 0)", "sum")
-      .where("record.groupId = :groupId", { groupId })
-      .andWhere("record.status = :status", { status: "confirmed" })
-      .getRawOne<{ sum: string }>();
+    const [activeMembers, [dueResult], [recordResult], upcomingPayouts] = await Promise.all([
+      this.db.$count(
+        groupMembers,
+        and(eq(groupMembers.groupId, groupId), eq(groupMembers.status, "active")),
+      ),
+      this.db
+        .select({ sum: sql<string>`coalesce(sum(${contributionDues.expectedAmountKobo}), 0)` })
+        .from(contributionDues)
+        .where(eq(contributionDues.groupId, groupId)),
+      this.db
+        .select({ sum: sql<string>`coalesce(sum(${contributionRecords.amountKobo}), 0)` })
+        .from(contributionRecords)
+        .where(
+          and(
+            eq(contributionRecords.groupId, groupId),
+            eq(contributionRecords.status, "confirmed"),
+          ),
+        ),
+      this.db.$count(
+        payoutSchedules,
+        and(
+          eq(payoutSchedules.groupId, groupId),
+          inArray(payoutSchedules.status, ["scheduled", "due"]),
+        ),
+      ),
+    ]);
     const expected = BigInt(dueResult?.sum ?? "0");
     const recorded = BigInt(recordResult?.sum ?? "0");
     const outstanding = expected > recorded ? expected - recorded : 0n;
-    const upcomingPayouts = await this.payoutSchedules.count({
-      where: [
-        { group: { id: groupId }, status: "scheduled" },
-        { group: { id: groupId }, status: "due" },
-      ],
-    });
     return {
       group,
       activeMembers,
@@ -231,5 +233,30 @@ export class GroupsService {
       outstandingKobo: outstanding.toString(),
       upcomingPayouts,
     };
+  }
+
+  private async isActiveGroupMember(userId: string, groupId: string): Promise<boolean> {
+    const membership = await this.db.query.groupMembers.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, userId),
+        eq(groupMembers.status, "active"),
+      ),
+    });
+    return membership !== undefined;
+  }
+
+  /** Updates a group and returns it with the relations it was loaded with. */
+  private async applyUpdate<G extends Awaited<ReturnType<GroupsService["get"]>>>(
+    group: G,
+    changes: Partial<typeof groups.$inferInsert>,
+  ) {
+    const [updated] = await this.db
+      .update(groups)
+      .set(changes)
+      .where(eq(groups.id, group.id))
+      .returning();
+    return { ...omit(updated!, groupColumns), business: group.business, createdBy: group.createdBy };
   }
 }

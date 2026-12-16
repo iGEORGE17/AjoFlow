@@ -1,56 +1,63 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
+import { and, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { Repository } from "typeorm";
-import { Business } from "../entities/business.entity.js";
-import { BusinessMembership } from "../entities/business-membership.entity.js";
-import { User } from "../entities/user.entity.js";
+import {
+  businessColumns,
+  businessMembershipColumns,
+  omit,
+  userColumns,
+} from "../database/columns.js";
+import { type Database, InjectDb } from "../database/database.module.js";
+import { businesses, businessMemberships, users } from "../database/schema.js";
 import { CreateBusinessDto } from "./dto/create-business.dto.js";
 import { InviteBusinessMemberDto } from "./dto/invite-member.dto.js";
 
 @Injectable()
 export class BusinessesService {
-  constructor(
-    @InjectRepository(Business) private readonly businesses: Repository<Business>,
-    @InjectRepository(BusinessMembership) private readonly memberships: Repository<BusinessMembership>,
-    @InjectRepository(User) private readonly users: Repository<User>,
-  ) {}
+  constructor(@InjectDb() private readonly db: Database) {}
 
   async create(userId: string, dto: CreateBusinessDto) {
-    const owner = await this.users.findOneByOrFail({ id: userId }).catch(() => {
-      throw new NotFoundException({ code: "USER_NOT_FOUND", message: "User not found." });
+    const owner = await this.db.query.users.findFirst({
+      columns: userColumns,
+      where: eq(users.id, userId),
     });
-    const slug = this.makeSlug(dto.name);
-    const business = await this.businesses.save(
-      this.businesses.create({
+    if (!owner) throw new NotFoundException({ code: "USER_NOT_FOUND", message: "User not found." });
+
+    const business = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(businesses)
+        .values({
+          id: randomUUID(),
+          name: dto.name.trim(),
+          slug: this.makeSlug(dto.name),
+          ownerId: owner.id,
+          businessType: dto.businessType ?? "savings_group",
+          description: dto.description?.trim() ?? null,
+          phone: dto.phone?.trim() ?? null,
+          email: dto.email?.trim().toLowerCase() ?? null,
+          status: "active",
+        })
+        .returning();
+      await tx.insert(businessMemberships).values({
         id: randomUUID(),
-        name: dto.name.trim(),
-        slug,
-        owner,
-        businessType: dto.businessType ?? "savings_group",
-        description: dto.description?.trim() ?? null,
-        phone: dto.phone?.trim() ?? null,
-        email: dto.email?.trim().toLowerCase() ?? null,
-        status: "active",
-      }),
-    );
-    await this.memberships.save(
-      this.memberships.create({
-        id: randomUUID(),
-        business,
-        user: owner,
+        businessId: created!.id,
+        userId: owner.id,
         role: "owner",
         status: "active",
-      }),
-    );
-    return business;
+      });
+      return created!;
+    });
+    return { ...omit(business, businessColumns), owner };
   }
 
   async list(userId: string) {
-    const memberships = await this.memberships.find({
-      where: { user: { id: userId }, status: "active" },
-      relations: { business: true },
-      order: { createdAt: "DESC" },
+    const memberships = await this.db.query.businessMemberships.findMany({
+      where: and(
+        eq(businessMemberships.userId, userId),
+        eq(businessMemberships.status, "active"),
+      ),
+      with: { business: { columns: businessColumns } },
+      orderBy: desc(businessMemberships.createdAt),
     });
     return memberships.map((membership) => ({
       ...membership.business,
@@ -60,9 +67,10 @@ export class BusinessesService {
 
   async get(userId: string, businessId: string) {
     await this.requireMembership(userId, businessId);
-    const business = await this.businesses.findOne({
-      where: { id: businessId },
-      relations: { owner: true },
+    const business = await this.db.query.businesses.findFirst({
+      columns: businessColumns,
+      where: eq(businesses.id, businessId),
+      with: { owner: { columns: userColumns } },
     });
     if (!business) throw new NotFoundException({ code: "BUSINESS_NOT_FOUND", message: "Business not found." });
     return business;
@@ -70,49 +78,71 @@ export class BusinessesService {
 
   async update(userId: string, businessId: string, dto: Partial<CreateBusinessDto>) {
     await this.requireRole(userId, businessId, ["owner", "admin"]);
-    const business = await this.businesses.findOneBy({ id: businessId });
+    const [business] = await this.db
+      .update(businesses)
+      .set({
+        ...(dto.name !== undefined && { name: dto.name.trim() }),
+        ...(dto.businessType !== undefined && { businessType: dto.businessType }),
+        ...(dto.description !== undefined && { description: dto.description }),
+        ...(dto.phone !== undefined && { phone: dto.phone }),
+        ...(dto.email !== undefined && { email: dto.email }),
+      })
+      .where(eq(businesses.id, businessId))
+      .returning();
     if (!business) throw new NotFoundException({ code: "BUSINESS_NOT_FOUND", message: "Business not found." });
-    if (dto.name !== undefined) business.name = dto.name.trim();
-    if (dto.businessType !== undefined) business.businessType = dto.businessType;
-    if (dto.description !== undefined) business.description = dto.description;
-    if (dto.phone !== undefined) business.phone = dto.phone;
-    if (dto.email !== undefined) business.email = dto.email;
-    return this.businesses.save(business);
+    return omit(business, businessColumns);
   }
 
   async listMembers(userId: string, businessId: string) {
     await this.requireMembership(userId, businessId);
-    return this.memberships.find({
-      where: { business: { id: businessId } },
-      relations: { user: true },
-      order: { createdAt: "DESC" },
+    return this.db.query.businessMemberships.findMany({
+      columns: businessMembershipColumns,
+      where: eq(businessMemberships.businessId, businessId),
+      with: { user: { columns: userColumns } },
+      orderBy: desc(businessMemberships.createdAt),
     });
   }
 
   async inviteMember(userId: string, businessId: string, dto: InviteBusinessMemberDto) {
     await this.requireRole(userId, businessId, ["owner", "admin"]);
-    const business = await this.businesses.findOneBy({ id: businessId });
-    const member = await this.users.findOneBy({ id: dto.userId });
+    const business = await this.db.query.businesses.findFirst({
+      columns: businessColumns,
+      where: eq(businesses.id, businessId),
+    });
+    const member = await this.db.query.users.findFirst({
+      columns: userColumns,
+      where: eq(users.id, dto.userId),
+    });
     if (!business) throw new NotFoundException({ code: "BUSINESS_NOT_FOUND", message: "Business not found." });
     if (!member) throw new NotFoundException({ code: "USER_NOT_FOUND", message: "User not found." });
-    const existing = await this.memberships.findOne({
-      where: { business: { id: businessId }, user: { id: dto.userId } },
+    const existing = await this.db.query.businessMemberships.findFirst({
+      columns: businessMembershipColumns,
+      where: and(
+        eq(businessMemberships.businessId, businessId),
+        eq(businessMemberships.userId, dto.userId),
+      ),
     });
     if (existing) return existing;
-    return this.memberships.save(
-      this.memberships.create({
+    const [membership] = await this.db
+      .insert(businessMemberships)
+      .values({
         id: randomUUID(),
-        business,
-        user: member,
+        businessId,
+        userId: member.id,
         role: dto.role,
         status: "active",
-      }),
-    );
+      })
+      .returning();
+    return { ...omit(membership!, businessMembershipColumns), business, user: member };
   }
 
   async requireMembership(userId: string, businessId: string) {
-    const membership = await this.memberships.findOne({
-      where: { business: { id: businessId }, user: { id: userId }, status: "active" },
+    const membership = await this.db.query.businessMemberships.findFirst({
+      where: and(
+        eq(businessMemberships.businessId, businessId),
+        eq(businessMemberships.userId, userId),
+        eq(businessMemberships.status, "active"),
+      ),
     });
     if (!membership) {
       throw new ForbiddenException({
@@ -124,11 +154,15 @@ export class BusinessesService {
   }
 
   async hasActiveMembership(userId: string, businessId: string): Promise<boolean> {
-    const membership = await this.memberships.findOne({
-      where: { business: { id: businessId }, user: { id: userId }, status: "active" },
-      select: { id: true },
+    const membership = await this.db.query.businessMemberships.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(businessMemberships.businessId, businessId),
+        eq(businessMemberships.userId, userId),
+        eq(businessMemberships.status, "active"),
+      ),
     });
-    return membership !== null;
+    return membership !== undefined;
   }
 
   async requireRole(userId: string, businessId: string, roles: string[]) {
