@@ -64,7 +64,7 @@ function Welcome() {
             </ul>
             <div className={styles.choiceFooter}>
               <span>Takes about 2 minutes</span>
-              <Link className={styles.primaryButton} href="/onboarding"><span>Start Organizing</span><FiArrowRight aria-hidden="true" /></Link>
+              <Link className={styles.primaryButton} href="/groups/new"><span>Start Organizing</span><FiArrowRight aria-hidden="true" /></Link>
             </div>
           </article>
 

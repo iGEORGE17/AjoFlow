@@ -37,6 +37,9 @@ async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
 
 const now = new Date();
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+const nigerianStates = [
+  "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River", "Delta", "Ebonyi", "Edo", "Ekiti", "Enugu", "Gombe", "Imo", "Jigawa", "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi", "Kwara", "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo", "Osun", "Oyo", "Plateau", "Rivers", "Sokoto", "Taraba", "Yobe", "Zamfara", "Federal Capital Territory",
+];
 
 export default function CreateGroup() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -44,6 +47,10 @@ export default function CreateGroup() {
   const [loadingBusinesses, setLoadingBusinesses] = useState(true);
   const [businessError, setBusinessError] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
+  const [workspaceType, setWorkspaceType] = useState("ajo_organizer");
+  const [workspacePhone, setWorkspacePhone] = useState("");
+  const [workspaceState, setWorkspaceState] = useState("");
+  const [workspaceCity, setWorkspaceCity] = useState("");
   const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -86,7 +93,12 @@ export default function CreateGroup() {
     try {
       const created = await requestApi<{ id: string; name: string }>("businesses", {
         method: "POST",
-        body: JSON.stringify({ name: workspaceName.trim(), businessType: "savings_group" }),
+        body: JSON.stringify({
+          name: workspaceName.trim(),
+          businessType: workspaceType,
+          phone: workspacePhone.trim() || undefined,
+          location: [workspaceCity.trim(), workspaceState].filter(Boolean).join(", ") || undefined,
+        }),
       });
       const workspace: Business = { ...created, membershipRole: "owner" };
       setBusinesses((current) => [...current, workspace]);
@@ -209,7 +221,7 @@ export default function CreateGroup() {
       </div>
 
       <div className={styles.body}>
-        <Link className={styles.backLink} href="/groups"><FiArrowLeft aria-hidden="true" />Back to My Groups</Link>
+        {(loadingBusinesses || hasWorkspace) && <Link className={styles.backLink} href={hasWorkspace ? "/groups" : "/welcome"}><FiArrowLeft aria-hidden="true" />{hasWorkspace ? "Back to My Groups" : "Back to welcome"}</Link>}
 
         {createdGroup ? (
           <section className={styles.createdCard} aria-labelledby="created-title">
@@ -225,15 +237,51 @@ export default function CreateGroup() {
         ) : loadingBusinesses ? (
           <section className={styles.prerequisiteCard} role="status"><span className={styles.spinner} /><h1>Loading your workspaces</h1><p>We’re checking where this group should live.</p></section>
         ) : !hasWorkspace ? (
-          <section className={styles.prerequisiteCard} aria-labelledby="workspace-required-title">
-            <span className={styles.prerequisiteIcon}><FiUsers aria-hidden="true" /></span>
-            <h1 id="workspace-required-title">Set up an organizer workspace first</h1>
-            <p>You need an organizer workspace before creating a contribution group.</p>
+          <section className={styles.businessSetupCard} aria-labelledby="business-setup-title">
+            <div className={styles.businessSetupHeading}>
+              <h1 id="business-setup-title">Let’s set up your organization</h1>
+              <p>Tell us a little about the business or group you manage.</p>
+            </div>
             {businessError && <p className={styles.errorText} role="alert">{businessError}</p>}
-            <form className={styles.workspaceForm} onSubmit={createWorkspace}>
-              <label htmlFor="workspace-name">Organizer workspace name</label>
-              <input autoComplete="organization" id="workspace-name" maxLength={160} minLength={2} onChange={(event) => setWorkspaceName(event.currentTarget.value)} placeholder="e.g. Wuse Traders Association" required value={workspaceName} />
-              <button className={styles.primaryButton} disabled={isCreatingWorkspace || workspaceName.trim().length < 2} type="submit">{isCreatingWorkspace ? "Creating workspace…" : "Create workspace"}<FiArrowRight aria-hidden="true" /></button>
+            <form className={styles.businessSetupForm} onSubmit={createWorkspace}>
+              <div className={styles.businessFields}>
+                <label className={styles.businessWideField}>
+                  <span>Business / Organization Name <b aria-hidden="true">*</b></span>
+                  <input autoComplete="organization" id="workspace-name" maxLength={160} minLength={2} onChange={(event) => setWorkspaceName(event.currentTarget.value)} placeholder="e.g. Ikeja Traders Cooperative" required value={workspaceName} />
+                </label>
+                <label>
+                  <span>Business Type</span>
+                  <select onChange={(event) => setWorkspaceType(event.currentTarget.value)} value={workspaceType}>
+                    <option value="ajo_organizer">Ajo Organizer</option>
+                    <option value="cooperative">Cooperative</option>
+                    <option value="thrift_group">Thrift Group</option>
+                    <option value="community_savings">Community Savings</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Phone Number <small>Optional</small></span>
+                  <input autoComplete="tel" maxLength={32} onChange={(event) => setWorkspacePhone(event.currentTarget.value)} placeholder="+234 800 000 0000" type="tel" value={workspacePhone} />
+                </label>
+                <label>
+                  <span>State</span>
+                  <select onChange={(event) => setWorkspaceState(event.currentTarget.value)} value={workspaceState}>
+                    <option value="">Choose a state</option>
+                    {nigerianStates.map((state) => <option key={state} value={state}>{state === "Federal Capital Territory" ? "Abuja (FCT)" : state}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>City / Location</span>
+                  <input autoComplete="address-level2" maxLength={120} onChange={(event) => setWorkspaceCity(event.currentTarget.value)} placeholder="e.g. Surulere" value={workspaceCity} />
+                </label>
+              </div>
+              <footer className={styles.businessSetupActions}>
+                <Link className={styles.secondaryButton} href="/welcome">Back</Link>
+                <button className={styles.primaryButton} disabled={isCreatingWorkspace || workspaceName.trim().length < 2} type="submit">
+                  <span>{isCreatingWorkspace ? "Saving details…" : "Continue"}</span>
+                  <FiArrowRight aria-hidden="true" />
+                </button>
+              </footer>
             </form>
           </section>
         ) : (

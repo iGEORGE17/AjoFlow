@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   FiArrowLeft,
   FiArrowRight,
-  FiBriefcase,
   FiEye,
   FiEyeOff,
   FiLayers,
@@ -213,23 +212,6 @@ export default function Home() {
       });
 
       const invitationPath = consumePendingInvitationPath();
-      if (!invitationPath) {
-        try {
-          await postApi("businesses", {
-            name: String(formData.get("group-name") ?? "").trim(),
-            businessType: "savings_group",
-          });
-        } catch (error) {
-          setView("login");
-          setNotice(
-            `Your account was created, but workspace setup failed: ${
-              error instanceof Error ? error.message : "unknown error"
-            } Sign in to continue.`,
-          );
-          return;
-        }
-      }
-
       router.replace(invitationPath ?? "/welcome");
       router.refresh();
     } catch (error) {
@@ -422,12 +404,6 @@ export default function Home() {
                   autoComplete="name"
                   icon={<FiUser aria-hidden="true" />}
                 />
-                {!isInviteRegistration && <Field
-                  id="group-name"
-                  label="Business or group name"
-                  placeholder="e.g. Lagos Thrift Hub"
-                  icon={<FiBriefcase aria-hidden="true" />}
-                />}
                 <Field
                   id="phone"
                   label="Phone number (Nigeria)"

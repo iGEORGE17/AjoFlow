@@ -36,6 +36,19 @@
 .formGrid textarea { resize: vertical; line-height: 1.5; }
 .formGrid input:focus,.formGrid select:focus,.formGrid textarea:focus { border-color: #6d9c7b; outline: 3px solid rgb(30 81 66 / 12%); background: #fff; }
 .wideField { grid-column: 1 / -1; }
+.businessSetupCard { display: flex; width: min(100%, 672px); flex-direction: column; gap: 24px; margin: 6px auto 0; padding: clamp(22px, 4vw, 32px); border: 1px solid #e5ebe6; border-radius: 12px; background: #fff; box-shadow: 0 4px 14px rgb(16 43 37 / 4%); }
+.businessSetupHeading h1 { color: #18231f; font-size: clamp(23px, 3vw, 28px); font-weight: 650; letter-spacing: -.5px; line-height: 1.3; }
+.businessSetupHeading p { margin-top: 6px; color: #5a6962; font-size: 13px; line-height: 1.55; }
+.businessSetupForm { display: flex; flex-direction: column; gap: 24px; }
+.businessFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+.businessFields label { display: flex; min-width: 0; flex-direction: column; gap: 8px; color: #26362d; font-size: 12px; font-weight: 550; }
+.businessFields label > span { display: flex; align-items: center; gap: 7px; }
+.businessFields b { color: #bd4c45; font-size: 11px; }
+.businessFields label small { color: #718078; font-size: 10px; font-weight: 450; }
+.businessFields input,.businessFields select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid #c7d3cb; border-radius: 9px; color: #18231f; background: #f7f9f7; font: inherit; font-size: 13px; }
+.businessFields input:focus,.businessFields select:focus { border-color: #1e5142; outline: 3px solid rgb(30 81 66 / 12%); background: #fff; }
+.businessWideField { grid-column: 1 / -1; }
+.businessSetupActions { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 18px; border-top: 1px solid #e5ebe6; }
 .amountField,.dateField { position: relative; display: flex; align-items: center; }
 .amountField > svg,.dateField > svg { position: absolute; left: 11px; width: 15px; height: 15px; color: #7c8981; pointer-events: none; }
 .amountField input { padding-left: 34px; }
@@ -73,5 +86,5 @@
 .spinner { width: 24px; height: 24px; border: 3px solid #e2ebe4; border-top-color: #1e5142; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .screen a:focus-visible,.screen button:focus-visible { outline: 3px solid rgb(30 81 66 / 25%); outline-offset: 2px; }
-@media (max-width: 620px) { .topBar { min-height: 60px; padding-inline: 13px; } .topActions { gap: 10px; font-size: 9px; } .progressWrap { padding-inline: 13px; } .steps { font-size: 8px; } .steps > span { gap: 4px; } .body { gap: 14px; padding: 18px 12px 30px; } .formGrid { grid-template-columns: minmax(0, 1fr); gap: 14px; } .wideField,.paymentField { grid-column: auto; } .formActions { align-items: stretch; flex-direction: column; } .formActions .primaryButton { width: 100%; } .inviteCode { align-items: flex-start; flex-wrap: wrap; } .inviteCode strong { margin-left: 0; } .inviteCode button { margin-left: auto; } .createdActions { width: 100%; flex-direction: column; } .createdActions > * { width: 100%; } }
+@media (max-width: 620px) { .topBar { min-height: 60px; padding-inline: 13px; } .topActions { gap: 10px; font-size: 9px; } .progressWrap { padding-inline: 13px; } .steps { font-size: 8px; } .steps > span { gap: 4px; } .body { gap: 14px; padding: 18px 12px 30px; } .formGrid,.businessFields { grid-template-columns: minmax(0, 1fr); gap: 14px; } .wideField,.paymentField,.businessWideField { grid-column: auto; } .businessSetupCard { gap: 20px; padding: 22px 17px; } .businessSetupForm { gap: 20px; } .businessSetupActions { align-items: stretch; flex-direction: column-reverse; } .businessSetupActions > * { width: 100%; } .formActions { align-items: stretch; flex-direction: column; } .formActions .primaryButton { width: 100%; } .inviteCode { align-items: flex-start; flex-wrap: wrap; } .inviteCode strong { margin-left: 0; } .inviteCode button { margin-left: auto; } .createdActions { width: 100%; flex-direction: column; } .createdActions > * { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }

@@ -34,6 +34,7 @@ export class BusinessesService {
           businessType: dto.businessType ?? "savings_group",
           description: dto.description?.trim() ?? null,
           phone: dto.phone?.trim() ?? null,
+          location: dto.location?.trim() ?? null,
           email: dto.email?.trim().toLowerCase() ?? null,
           status: "active",
         })
@@ -85,6 +86,7 @@ export class BusinessesService {
         ...(dto.businessType !== undefined && { businessType: dto.businessType }),
         ...(dto.description !== undefined && { description: dto.description }),
         ...(dto.phone !== undefined && { phone: dto.phone }),
+        ...(dto.location !== undefined && { location: dto.location }),
         ...(dto.email !== undefined && { email: dto.email }),
       })
       .where(eq(businesses.id, businessId))

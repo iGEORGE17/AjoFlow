@@ -74,6 +74,7 @@ export const businesses = pgTable("businesses", {
   businessType: varchar({ length: 80 }).notNull().default("savings_group"),
   description: text(),
   phone: varchar({ length: 32 }),
+  location: varchar({ length: 160 }),
   email: varchar({ length: 254 }),
   status: varchar({ length: 16, enum: ["active", "inactive"] })
     .notNull()
