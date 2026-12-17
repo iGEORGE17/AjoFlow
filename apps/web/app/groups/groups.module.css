@@ -453,8 +453,10 @@
 }
 
 .mainContent {
+  position: relative;
   display: flex;
   width: min(100%, 1600px);
+  min-height: 0;
   flex: 1;
   flex-direction: column;
   gap: 20px;

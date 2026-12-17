@@ -142,10 +142,10 @@ function Reports() {
   return (
     <WorkspaceShell activeSection="Reports">
       {notice && <div className={styles.notice} role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")} type="button"><FiX aria-hidden="true" /></button></div>}
-      <section className={styles.pageHeading}>
+      {(isLoading || loadError || dues.length > 0 || contributions.length > 0 || payoutRecords.length > 0) && <section className={styles.pageHeading}>
         <div><h1>Financial Reports &amp; Analytics</h1><p>Reports and summaries calculated from your group records.</p></div>
         {!isLoading && !loadError && (workspaceData?.length ?? 0) > 0 && <div className={styles.exportActions}><button className={styles.secondaryButton} onClick={() => window.print()} type="button"><FiFileText aria-hidden="true" /><span>Print / PDF</span></button><button className={styles.primaryButton} onClick={exportCsv} type="button"><FiDownload aria-hidden="true" /><span>Export CSV</span></button></div>}
-      </section>
+      </section>}
       {isLoading ? <p role="status">Loading reports…</p> : loadError ? (
         <section className={styles.emptyState} role="alert"><h2>Reports could not be loaded</h2><p>{loadError}</p><button className={styles.primaryButton} onClick={() => void refreshWorkspaceData()} type="button">Try again</button></section>
       ) : !dues.length && !contributions.length && !payoutRecords.length ? <EmptyState

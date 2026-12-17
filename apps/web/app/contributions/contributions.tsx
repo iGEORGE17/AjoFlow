@@ -129,9 +129,9 @@ function Contributions() {
 
   return (
     <WorkspaceShell activeSection="Contributions" onSearchChange={setSearchQuery} searchPlaceholder="Search groups, members..." searchValue={searchQuery}>
-      <section className={styles.pageHeading}>
+      {(isLoading || loadError || records.length > 0) && <section className={styles.pageHeading}>
         <div><h1>Contribution Tracking</h1><p>Contribution dues and confirmed payments from your groups.</p></div>
-      </section>
+      </section>}
       {isLoading ? <p role="status">Loading contributions…</p> : loadError ? (
         <section className={styles.emptyState} role="alert"><h2>Contributions could not be loaded</h2><p>{loadError}</p><button className={styles.primaryButton} onClick={() => void refreshWorkspaceData()} type="button">Try again</button></section>
       ) : records.length === 0 ? <EmptyState

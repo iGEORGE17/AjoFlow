@@ -1,4 +1,4 @@
-.stage { display: grid; width: 100%; min-height: clamp(300px, calc(100svh - 270px), 520px); flex: 1 0 auto; place-items: center; }
+.stage { position: absolute; z-index: 2; inset: 0; display: grid; width: auto; height: auto; min-height: 0; place-items: center; padding: clamp(16px, 3vw, 32px); background: var(--canvas, #f7f9f7); }
 .emptyState { display: flex; width: min(100%, 660px); min-height: 320px; flex-direction: column; align-items: center; justify-content: center; gap: 19px; margin: 0; padding: clamp(25px, 4vw, 42px); border: 1px solid #e5ebe6; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgb(16 43 37 / 4%); text-align: center; }
 .icon { display: grid; width: 60px; height: 60px; flex: 0 0 auto; place-items: center; border-radius: 50%; color: #102b25; background: #b8e6ce; }
 .icon svg { width: 27px; height: 27px; }
@@ -12,4 +12,4 @@
 .compact .copy h2 { font-size: 17px; }
 .compact .copy p { font-size: 11px; }
 .emptyState a:focus-visible,.emptyState button:focus-visible { outline: 3px solid rgb(30 81 66 / 28%); outline-offset: 2px; }
-@media (max-width: 600px) { .stage { min-height: clamp(290px, calc(100svh - 240px), 480px); } .emptyState { min-height: 290px; gap: 16px; padding: 24px 16px; } .compact { min-height: 210px; padding: 23px 14px; } .actions { width: 100%; align-items: stretch; flex-direction: column; } .actions > * { width: 100%; } }
+@media (max-width: 600px) { .emptyState { min-height: 290px; gap: 16px; padding: 24px 16px; } .compact { min-height: 210px; padding: 23px 14px; } .actions { width: 100%; align-items: stretch; flex-direction: column; } .actions > * { width: 100%; } }

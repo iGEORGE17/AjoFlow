@@ -30,6 +30,7 @@ import {
 } from "react-icons/fi";
 import styles from "./groups.module.css";
 import { getUserInitials, useAuth } from "../auth-provider";
+import { EmptyStateStage } from "../empty-state";
 
 type GroupStatus = "Draft" | "Active" | "Paused" | "Completed" | "Archived";
 type GroupType =
@@ -391,7 +392,7 @@ function MyGroups() {
               <button className={styles.createButton} onClick={() => void loadGroups()} type="button">Try again</button>
             </section>
           ) : showWelcomeEmptyState ? (
-            <section className={styles.emptyJourneyCard} aria-labelledby="empty-groups-title">
+            <EmptyStateStage><section className={styles.emptyJourneyCard} aria-labelledby="empty-groups-title">
               <span className={styles.emptyJourneyIcon}><FiLayers aria-hidden="true" /><i><FiPlus aria-hidden="true" /></i></span>
               <div className={styles.emptyJourneyCopy}>
                 <h1 id="empty-groups-title">Your Ajo journey starts here</h1>
@@ -402,7 +403,7 @@ function MyGroups() {
                 <Link className={styles.emptyJoinButton} href="/join"><FiKey aria-hidden="true" /><span>Join a Group</span></Link>
               </div>
               {canCreateGroups && <p className={styles.emptyJourneyHelp}>Need help getting started? <Link href="/onboarding">Read our quick organizer guide</Link>.</p>}
-            </section>
+            </section></EmptyStateStage>
           ) : (
           <>
           <section className={styles.pageHeading}>

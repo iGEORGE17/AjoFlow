@@ -1,4 +1,4 @@
-.portal { --forest: #102b25; --forestLight: #1e5142; --canvas: #f6f8f6; --ink: #18231f; --muted: #6f7c74; --line: #e3e9e4; display: flex; min-height: 100svh; color: var(--ink); background: var(--canvas); font-family: var(--font-geist-sans), Arial, sans-serif; }
+.portal { --forest: #102b25; --forestLight: #1e5142; --canvas: #f6f8f6; --ink: #18231f; --muted: #6f7c74; --line: #e3e9e4; display: flex; width: 100%; height: 100vh; height: 100svh; min-height: 0; overflow: hidden; color: var(--ink); background: var(--canvas); font-family: var(--font-geist-sans), Arial, sans-serif; }
 .emptyPrimary,.emptySecondary { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; padding: 0 13px; border: 1px solid #102b25; border-radius: 8px; font-size: 11px; font-weight: 650; text-decoration: none; }
 .emptyPrimary { color: #fff; background: #102b25; }
 .emptyPrimary:hover { background: #1e5142; }
@@ -25,7 +25,7 @@
 .organizerLink:hover { color: var(--forest); }
 .organizerLink svg:first-child { width: 14px; height: 14px; }
 .organizerLink svg:last-child { width: 13px; height: 13px; margin-left: auto; }
-.mainColumn { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.mainColumn { display: flex; height: 100%; min-width: 0; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }
 .topbar { position: sticky; z-index: 20; top: 0; display: flex; min-height: 62px; align-items: center; justify-content: space-between; gap: 15px; padding: 0 27px; border-bottom: 1px solid var(--line); background: rgb(255 255 255 / 94%); backdrop-filter: blur(12px); }
 .topbarStart,.memberProfile { display: flex; min-width: 0; align-items: center; gap: 11px; }
 .topbarContext { display: inline-flex; min-width: 0; align-items: center; gap: 7px; color: #738078; font-size: 10px; }
@@ -40,7 +40,7 @@
 .memberName { display: flex; flex-direction: column; gap: 3px; }
 .memberName strong { color: #2b3830; font-size: 10px; font-weight: 650; }
 .memberName small { color: #87928b; font-size: 8px; }
-.content { display: flex; width: 100%; max-width: 1500px; min-height: 0; flex: 1; flex-direction: column; gap: 19px; margin: 0 auto; padding: 25px 27px 33px; }
+.content { position: relative; display: flex; width: 100%; max-width: 1500px; min-height: 0; flex: 1; flex-direction: column; gap: 19px; margin: 0 auto; padding: 25px 27px 33px; }
 .welcome { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; scroll-margin-top: 82px; }
 .eyebrow { display: inline-block; margin-bottom: 7px; color: #547565; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .welcome h1 { color: var(--ink); font-size: clamp(23px, 3vw, 30px); font-weight: 690; letter-spacing: -.8px; line-height: 1.2; }

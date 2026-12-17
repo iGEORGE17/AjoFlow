@@ -381,12 +381,12 @@ function Dashboard() {
             </div>
           )}
 
-          <section className={styles.welcomeHeader}>
+          {(isLoading || loadError || groups.length > 0) && <section className={styles.welcomeHeader}>
             <div>
               <h1>Good morning, {firstName}</h1>
               <p>Here’s what’s happening with your savings groups.</p>
             </div>
-          </section>
+          </section>}
 
           {isLoading ? (
             <p role="status">Loading dashboard data…</p>

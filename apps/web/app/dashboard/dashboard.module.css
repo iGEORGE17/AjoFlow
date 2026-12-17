@@ -479,6 +479,7 @@
 }
 
 .dashboardMain {
+  position: relative;
   display: flex;
   width: min(100%, 1600px);
   min-height: 0;

@@ -145,10 +145,10 @@ function MemberPortal() {
 
         <main className={styles.content}>
           {notice && <div className={styles.notice} role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")} type="button"><FiX aria-hidden="true" /></button></div>}
-          <section className={styles.welcome} id="overview">
+          {!showEmptyState && <section className={styles.welcome} id="overview">
             <div><span className={styles.eyebrow}>Member Portal</span><h1>Welcome, {user?.fullName.split(" ")[0]}</h1><p>View your group memberships, contribution history, and payout schedule.</p></div>
             <div className={styles.phoneChip}>{user?.phone ?? user?.email}</div>
-          </section>
+          </section>}
 
           {isLoading ? <p role="status">Loading your group data…</p> : loadError ? (
             <section role="alert"><p>{loadError}</p><button className={styles.exportButton} onClick={() => void refreshWorkspaceData()} type="button">Try again</button></section>

@@ -128,10 +128,10 @@ function Notifications({ initialEmpty = false }: { initialEmpty?: boolean }) {
     <WorkspaceShell activeSection="Notifications" notificationCount={unreadCount} onSearchChange={setSearchQuery} searchPlaceholder="Search notifications..." searchValue={searchQuery}>
       {notice && <div className={styles.notice} role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")} type="button"><FiX aria-hidden="true" /></button></div>}
 
-      <section className={styles.pageHeading}>
+      {notifications.length > 0 && <section className={styles.pageHeading}>
         <div><span className={styles.previewTag}>Sample workspace</span><h1>Notifications</h1><p>Stay updated on contributions, payout schedules, and member activity.</p></div>
         {notifications.length > 0 && <button className={styles.markAllButton} disabled={unreadCount === 0} onClick={markAllRead} type="button">{unreadCount > 0 ? "Mark all as read" : "All caught up"}</button>}
-      </section>
+      </section>}
 
       {notifications.length === 0 ? <EmptyState
         icon={<FiBell aria-hidden="true" />}

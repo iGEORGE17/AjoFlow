@@ -162,10 +162,10 @@ function Transactions() {
   return (
     <WorkspaceShell activeSection="Transactions" onSearchChange={setSearchQuery} searchPlaceholder="Search transactions..." searchValue={searchQuery}>
       {notice && <div className={styles.notice} role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")} type="button"><FiX aria-hidden="true" /></button></div>}
-      <section className={styles.pageHeading}>
+      {(isLoading || loadError || transactions.length > 0) && <section className={styles.pageHeading}>
         <div><h1>Transaction Ledger</h1><p>Confirmed contributions and organizer-recorded payouts.</p></div>
         {!isLoading && !loadError && transactions.length > 0 && <button className={styles.exportButton} onClick={exportCsv} type="button"><FiDownload aria-hidden="true" /><span>Export CSV</span></button>}
-      </section>
+      </section>}
 
       {isLoading ? <p role="status">Loading transactions…</p> : loadError ? (
         <section role="alert" className={styles.emptyState}><h2>Transactions could not be loaded</h2><p>{loadError}</p><button className={styles.exportButton} onClick={() => void refreshWorkspaceData()} type="button">Try again</button></section>

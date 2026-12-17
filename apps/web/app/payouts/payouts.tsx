@@ -109,9 +109,9 @@ function Payouts() {
 
   return (
     <WorkspaceShell activeSection="Payouts" onSearchChange={setSearchQuery} searchPlaceholder="Search members, groups..." searchValue={searchQuery}>
-      <section className={styles.pageHeading}>
+      {(isLoading || loadError || payouts.length > 0 || payoutRecords.length > 0) && <section className={styles.pageHeading}>
         <div><h1>Payout Management</h1><p>Group payout schedules and recorded disbursements.</p></div>
-      </section>
+      </section>}
       {isLoading ? <p role="status">Loading payouts…</p> : loadError ? (
         <section className={styles.emptyCell} role="alert"><p>{loadError}</p><button className={styles.primaryButton} onClick={() => void refreshWorkspaceData()} type="button">Try again</button></section>
       ) : payouts.length === 0 && payoutRecords.length === 0 ? <EmptyState
