@@ -149,6 +149,7 @@ export default function Home() {
   const [view, setView] = useState<AuthView>("login");
   const [isInviteRegistration, setIsInviteRegistration] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showRegistrationPassword, setShowRegistrationPassword] = useState(false);
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -157,6 +158,7 @@ export default function Home() {
     setIsInviteRegistration(nextView === "register" && hasPendingInvitationPath());
     setNotice("");
     setShowPassword(false);
+    setShowRegistrationPassword(false);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -423,10 +425,21 @@ export default function Home() {
                 <Field
                   id="register-password"
                   label="Create password"
-                  type="password"
+                  type={showRegistrationPassword ? "text" : "password"}
                   placeholder="Minimum 8 characters"
                   autoComplete="new-password"
                   hint="Use at least 8 characters."
+                  trailing={
+                    <button
+                      className={styles.trailingButton}
+                      type="button"
+                      onClick={() => setShowRegistrationPassword((current) => !current)}
+                      aria-label={showRegistrationPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showRegistrationPassword}
+                    >
+                      {showRegistrationPassword ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                    </button>
+                  }
                 />
                 <button className={styles.primaryButton} type="submit" disabled={isSubmitting}>
                   <span>{isSubmitting ? "Creating account..." : "Create account"}</span>
