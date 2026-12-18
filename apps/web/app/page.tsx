@@ -196,10 +196,17 @@ export default function Home() {
           businesses.some((business) =>
             ["owner", "admin", "staff"].includes(business.membershipRole),
           );
+        // An account with no business and no groups hasn't been set up yet
+        // (registration no longer creates a business), so it starts at Welcome,
+        // where organizers set up their business.
+        const isNewAccount =
+          businesses.length === 0 && memberships.length === 0 && groups.length === 0;
         const destination = consumePendingInvitationPath() ?? (
-          isGroupMember || (groups.length > 0 && !isOrganizer)
-            ? "/member-portal"
-            : "/dashboard"
+          isNewAccount
+            ? "/welcome"
+            : isGroupMember || (groups.length > 0 && !isOrganizer)
+              ? "/member-portal"
+              : "/dashboard"
         );
         router.replace(destination);
         router.refresh();
