@@ -101,10 +101,10 @@ export async function loadWorkspaceData(): Promise<GroupData[]> {
       const [members, dues, contributions, payoutSchedules, payoutRecords] =
         await Promise.all([
           apiGet<ApiMember[]>(`groups/${groupId}/members`),
-          apiGet<ApiDue[]>(`contributions/groups/${groupId}/dues`),
-          apiGet<ApiContribution[]>(`contributions/contributions?groupId=${groupId}`),
-          apiGet<ApiPayoutSchedule[]>(`payouts/groups/${groupId}/payout-schedules`),
-          apiGet<ApiPayoutRecord[]>(`payouts/payout-records?groupId=${groupId}`),
+          apiGet<ApiDue[]>(`groups/${groupId}/dues`),
+          apiGet<ApiContribution[]>(`contributions?groupId=${groupId}`),
+          apiGet<ApiPayoutSchedule[]>(`groups/${groupId}/payout-schedules`),
+          apiGet<ApiPayoutRecord[]>(`payout-records?groupId=${groupId}`),
         ]);
       return {
         group,

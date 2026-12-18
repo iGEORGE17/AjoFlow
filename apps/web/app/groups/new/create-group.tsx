@@ -120,7 +120,7 @@ export default function CreateGroup() {
     }
     const parsedAmount = Number(amountNaira);
     const startDay = new Date(`${startDate}T00:00:00`).getDate();
-    await requestApi(`/groups/${groupId}/contribution-plans`, {
+    await requestApi(`groups/${groupId}/contribution-plans`, {
       method: "POST",
       body: JSON.stringify({
         amountKobo: Math.round(parsedAmount * 100),
