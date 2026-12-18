@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { BusinessesService } from "../businesses/businesses.service.js";
+import { nextDueDate, todayInLagos } from "../contributions/next-due-date.js";
 import {
   businessColumns,
   groupColumns,
@@ -156,7 +157,7 @@ export class GroupsService {
       contributionPlan: plan
         ? { amountKobo: plan.amountKobo, frequency: plan.frequency, startDate: plan.startDate, gracePeriodDays: plan.gracePeriodDays }
         : null,
-      nextDueDate: plan ? this.calculateDueDate(plan.startDate, plan.dueDay) : null,
+      nextDueDate: plan ? nextDueDate(plan, todayInLagos()) : null,
       canJoin: status === "active" && activeMemberCount < group.maxMembers,
       joinBlockedReason: status !== "active"
         ? "The organizer hasn’t opened this group for members yet."
