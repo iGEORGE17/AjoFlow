@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Members from "../members";
+import GroupMemberDirectory from "../group-member-directory";
 
 export const metadata: Metadata = {
   title: "Member Directory | AjoFlow",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function MemberDirectoryPage() {
-  return <Members />;
+  return <GroupMemberDirectory />;
 }

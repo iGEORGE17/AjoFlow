@@ -187,6 +187,7 @@ function Members() {
           <h1>Member Directory</h1>
           <p>{members.length} active members across {groupOptions.length} savings groups.</p>
         </div>
+        <Link className={styles.secondaryButton} href="/members/directory">Browse by group</Link>
       </section>
 
       <section className={styles.filters} aria-label="Member search and filters">

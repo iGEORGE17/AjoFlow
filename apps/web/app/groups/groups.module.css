@@ -888,6 +888,30 @@
   white-space: nowrap;
 }
 
+.groupCardFooter > a {
+  display: inline-flex;
+  min-height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--forest-light);
+  font-size: 9px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.groupCardFooter > a:hover {
+  color: var(--forest);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.groupCardFooter > a svg {
+  width: 13px;
+  height: 13px;
+}
+
 .groupCardFooter > button {
   display: inline-flex;
   min-height: 30px;

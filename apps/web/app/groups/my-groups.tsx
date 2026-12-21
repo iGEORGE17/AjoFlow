@@ -459,6 +459,7 @@ function MyGroups() {
                     <div className={styles.groupCardFooter}>
                       <span><FiCalendar aria-hidden="true" />Starts: <strong>{formatGroupDate(group.startDate)}</strong></span>
                       <span>Created {formatGroupDate(group.createdAt)}</span>
+                      <Link href={`/members/directory?groupId=${encodeURIComponent(group.id)}`}><FiUsers aria-hidden="true" />View members</Link>
                     </div>
                   </article>
                 );
