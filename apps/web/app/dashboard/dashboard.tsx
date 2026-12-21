@@ -47,7 +47,6 @@ type Transaction = {
 const navigation = [
   { label: "Overview", icon: <FiGrid aria-hidden="true" /> },
   { label: "My Groups", icon: <FiLayers aria-hidden="true" /> },
-  { label: "Members", icon: <FiUsers aria-hidden="true" /> },
   { label: "Contributions", icon: <FiDollarSign aria-hidden="true" /> },
   { label: "Payouts", icon: <FiCreditCard aria-hidden="true" /> },
   { label: "Transactions", icon: <FiActivity aria-hidden="true" /> },
@@ -256,11 +255,11 @@ function Dashboard() {
                 );
               }
 
-              if (item.label === "Members" || item.label === "Contributions" || item.label === "Payouts" || item.label === "Transactions" || item.label === "Reports" || item.label === "Notifications") {
+              if (item.label === "Contributions" || item.label === "Payouts" || item.label === "Transactions" || item.label === "Reports" || item.label === "Notifications") {
                 return (
                   <Link
                     className={styles.navItem}
-                    href={item.label === "Members" ? "/members" : item.label === "Contributions" ? "/contributions" : item.label === "Payouts" ? "/payouts" : item.label === "Transactions" ? "/transactions" : item.label === "Reports" ? "/reports" : "/notifications"}
+                    href={item.label === "Contributions" ? "/contributions" : item.label === "Payouts" ? "/payouts" : item.label === "Transactions" ? "/transactions" : item.label === "Reports" ? "/reports" : "/notifications"}
                     key={item.label}
                     onClick={() => setSidebarOpen(false)}
                   >

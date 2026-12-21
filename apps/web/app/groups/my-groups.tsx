@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   FiActivity,
+  FiArrowRight,
   FiArrowUpRight,
   FiBarChart2,
   FiBell,
   FiCalendar,
+  FiCheckCircle,
+  FiClock,
   FiCreditCard,
   FiCopy,
   FiDollarSign,
@@ -25,12 +28,21 @@ import {
   FiSettings,
   FiShield,
   FiShoppingBag,
+  FiUserPlus,
   FiUsers,
   FiX,
 } from "react-icons/fi";
 import styles from "./groups.module.css";
 import { getUserInitials, useAuth } from "../auth-provider";
 import { EmptyStateStage } from "../empty-state";
+import { formatDate, koboToNaira } from "../../lib/workspace-data";
+import {
+  frequencyLabels,
+  loadMembershipData,
+  money,
+  summarizeMembership,
+  type MembershipData,
+} from "../../lib/membership";
 
 type GroupStatus = "Draft" | "Active" | "Paused" | "Completed" | "Archived";
 type GroupType =
@@ -48,7 +60,16 @@ type SavingsGroup = {
   endDate: string | null;
   createdAt: string;
   inviteCode: string;
+  createdByMe: boolean;
+  organizerName: string;
 };
+
+type GroupsTab = "organizing" | "joined";
+
+/** A joined group's member-only figures, or "error" when they failed to load. */
+type JoinedDetails = MembershipData | "error";
+
+type ApiMembership = { groupId: string; role: "member" | "organizer" };
 
 type ApiGroup = {
   id: string;
@@ -60,6 +81,9 @@ type ApiGroup = {
   endDate: string | null;
   createdAt: string;
   inviteCode: string;
+  /** True when the signed-in user created this group. */
+  createdByMe: boolean;
+  createdBy: { fullName: string } | null;
 };
 
 type BusinessAccess = {
@@ -116,7 +140,6 @@ function formatGroupDate(value: string | null): string {
 const mainNavigation = [
   { label: "Overview", icon: <FiGrid aria-hidden="true" /> },
   { label: "My Groups", icon: <FiLayers aria-hidden="true" /> },
-  { label: "Members", icon: <FiUsers aria-hidden="true" /> },
   { label: "Contributions", icon: <FiDollarSign aria-hidden="true" /> },
   { label: "Payouts", icon: <FiCreditCard aria-hidden="true" /> },
   { label: "Transactions", icon: <FiActivity aria-hidden="true" /> },
@@ -136,6 +159,17 @@ const groupTypeOptions: GroupType[] = [
   "General Contribution",
   "Cooperative Contribution",
 ];
+function groupTypeIcon(type: GroupType) {
+  if (type === "Fixed Savings") return <FiShoppingBag aria-hidden="true" />;
+  if (type === "Cooperative Contribution") return <FiUsers aria-hidden="true" />;
+  return <FiRepeat aria-hidden="true" />;
+}
+
+function readRequestedTab(): GroupsTab | null {
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  return tab === "organizing" || tab === "joined" ? tab : null;
+}
+
 const statusOptions: Array<GroupStatus | "All statuses"> = [
   "All statuses",
   "Draft",
@@ -147,9 +181,13 @@ const statusOptions: Array<GroupStatus | "All statuses"> = [
 function MyGroups() {
   const { user, logout } = useAuth();
   const [groups, setGroups] = useState<SavingsGroup[]>([]);
+  const [memberships, setMemberships] = useState<ApiMembership[]>([]);
+  const [joinedDetails, setJoinedDetails] = useState<Record<string, JoinedDetails>>({});
   const [businesses, setBusinesses] = useState<BusinessAccess[]>([]);
+  const [businessesLoaded, setBusinessesLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [tab, setTab] = useState<GroupsTab>("organizing");
   const [typeFilter, setTypeFilter] = useState<GroupType | "All types">("All types");
   const [statusFilter, setStatusFilter] = useState<GroupStatus | "All statuses">("All statuses");
   const [searchQuery, setSearchQuery] = useState("");
@@ -159,29 +197,55 @@ function MyGroups() {
   const creatableBusiness = businesses.find((business) =>
     ["owner", "admin", "staff"].includes(business.membershipRole),
   );
-  const canCreateGroups = Boolean(creatableBusiness);
-  const showWelcomeEmptyState = !isLoading && !loadError && groups.length === 0;
+  // Someone with no business yet can still start a group: /groups/new sets one
+  // up first. Only people whose every business role is view-only cannot.
+  const canCreateGroups = Boolean(creatableBusiness) || (businessesLoaded && businesses.length === 0);
+
+  // Organizing holds the groups this user created; Joined holds the groups
+  // someone else created that this user is an active member of.
+  const organizingGroups = useMemo(() => groups.filter((group) => group.createdByMe), [groups]);
+  const membershipRoles = useMemo(
+    () => new Map(memberships.map((membership) => [membership.groupId, membership.role])),
+    [memberships],
+  );
+  const joinedGroups = useMemo(
+    () => groups.filter((group) => !group.createdByMe && membershipRoles.has(group.id)),
+    [groups, membershipRoles],
+  );
+  const showWelcomeEmptyState = !isLoading && !loadError && organizingGroups.length === 0 && joinedGroups.length === 0;
 
   const loadGroups = useCallback(async () => {
     setIsLoading(true);
     setLoadError("");
     try {
-      const apiGroups = await requestApi<ApiGroup[]>("groups");
-      setGroups(
-        apiGroups.map((group) => ({
-          id: group.id,
-          name: group.name,
-          description: group.description ?? undefined,
-          type: groupTypeLabels[group.groupType],
-          status: groupStatusLabels[group.status],
-          startDate: group.startDate,
-          endDate: group.endDate,
-          createdAt: group.createdAt,
-          inviteCode: group.inviteCode,
-        })),
-      );
+      const [apiGroups, apiMemberships] = await Promise.all([
+        requestApi<ApiGroup[]>("groups"),
+        requestApi<ApiMembership[]>("groups/memberships"),
+      ]);
+      const loadedGroups = apiGroups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        description: group.description ?? undefined,
+        type: groupTypeLabels[group.groupType],
+        status: groupStatusLabels[group.status],
+        startDate: group.startDate,
+        endDate: group.endDate,
+        createdAt: group.createdAt,
+        inviteCode: group.inviteCode,
+        createdByMe: group.createdByMe,
+        organizerName: group.createdBy?.fullName ?? "your organizer",
+      }));
+      setGroups(loadedGroups);
+      setMemberships(apiMemberships);
+      const hasOrganizing = loadedGroups.some((group) => group.createdByMe);
+      const joinedIds = new Set(apiMemberships.map((membership) => membership.groupId));
+      const hasJoined = loadedGroups.some((group) => !group.createdByMe && joinedIds.has(group.id));
+      // Open the tab the link asked for; otherwise Organizing, unless this
+      // person only belongs to groups as a member.
+      setTab(readRequestedTab() ?? (!hasOrganizing && hasJoined ? "joined" : "organizing"));
       try {
         setBusinesses(await requestApi<BusinessAccess[]>("businesses"));
+        setBusinessesLoaded(true);
       } catch {
         setBusinesses([]);
         setNotice("Group creation is unavailable because business access could not be verified.");
@@ -197,6 +261,26 @@ function MyGroups() {
     void loadGroups();
   }, [loadGroups]);
 
+  // Each joined card shows the member's own plan, payout slot and balance.
+  // A group missing from joinedDetails is still loading.
+  const requestedDetails = useRef(new Set<string>());
+  useEffect(() => {
+    for (const group of joinedGroups) {
+      if (requestedDetails.current.has(group.id)) continue;
+      requestedDetails.current.add(group.id);
+      loadMembershipData(group.id)
+        .then((data) => setJoinedDetails((current) => ({ ...current, [group.id]: data })))
+        .catch(() => setJoinedDetails((current) => ({ ...current, [group.id]: "error" })));
+    }
+  }, [joinedGroups]);
+
+  function selectTab(next: GroupsTab) {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState(window.history.state, "", url);
+  }
+
   async function signOut() {
     try {
       await logout();
@@ -205,20 +289,21 @@ function MyGroups() {
     }
   }
 
+  const tabGroups = tab === "organizing" ? organizingGroups : joinedGroups;
   const filteredGroups = useMemo(
     () =>
-      groups.filter((group) => {
+      tabGroups.filter((group) => {
         const matchesType = typeFilter === "All types" || group.type === typeFilter;
         const matchesStatus = statusFilter === "All statuses" || group.status === statusFilter;
         const query = searchQuery.trim().toLocaleLowerCase();
         const matchesSearch =
           !query ||
-          `${group.name} ${group.type} ${group.description ?? ""}`
+          `${group.name} ${group.type} ${group.description ?? ""} ${group.createdByMe ? "" : group.organizerName}`
             .toLocaleLowerCase()
             .includes(query);
         return matchesType && matchesStatus && matchesSearch;
       }),
-    [groups, typeFilter, statusFilter, searchQuery],
+    [tabGroups, typeFilter, statusFilter, searchQuery],
   );
   function selectNavigation(label: string) {
     setSidebarOpen(false);
@@ -246,6 +331,51 @@ function MyGroups() {
     } catch {
       setNotice(`Share this invitation link: ${inviteUrl}`);
     }
+  }
+
+  const searchPlaceholder = tab === "joined" ? "Search joined groups by name or organizer" : "Search groups";
+
+  function renderJoinedCard(group: SavingsGroup) {
+    const details = joinedDetails[group.id];
+    const data = details && details !== "error" ? details : null;
+    const summary = data && user ? summarizeMembership(data, user.id) : null;
+    const role = membershipRoles.get(group.id) === "organizer" ? "Co-organizer" : "Member";
+    const balance = details === undefined
+      ? <span className={`${styles.balancePill} ${styles.balanceNeutral}`}>Checking your balance…</span>
+      : !summary
+        ? <span className={`${styles.balancePill} ${styles.balanceNeutral}`}>Balance unavailable</span>
+        : summary.outstanding > 0
+          ? <span className={`${styles.balancePill} ${styles.balanceDue}`}><FiClock aria-hidden="true" />{money(summary.outstanding)} outstanding</span>
+          : summary.hasDues
+            ? <span className={`${styles.balancePill} ${styles.balancePaid}`}><FiCheckCircle aria-hidden="true" />Paid this cycle</span>
+            : <span className={`${styles.balancePill} ${styles.balanceNeutral}`}>No dues yet</span>;
+    const plan = data?.plan;
+    return (
+      <article className={`${styles.groupCard} ${styles.joinedCard}`} key={group.id}>
+        <header className={styles.groupCardHeader}>
+          <div className={styles.groupTitleRow}>
+            <span className={styles.groupTypeIcon}>{groupTypeIcon(group.type)}</span>
+            <div>
+              <h2>{group.name}</h2>
+              <p>Organized by {group.organizerName}</p>
+            </div>
+          </div>
+          <span className={styles.joinedBadges}>
+            <span className={styles.roleBadge}>{role}</span>
+            <span className={styles.groupStatus}>{group.status}</span>
+          </span>
+        </header>
+        <dl className={styles.joinedFacts}>
+          <div><dt>Contribution plan</dt><dd>{plan ? `${money(koboToNaira(plan.amountKobo))} / ${frequencyLabels[plan.frequency]}` : details === undefined ? "…" : "Not set"}</dd></div>
+          <div><dt>Your payout</dt><dd>{summary?.payout ? `#${summary.payout.payoutPosition} · ${formatDate(summary.payout.scheduledDate)}` : details === undefined ? "…" : "Not scheduled"}</dd></div>
+        </dl>
+        <div>{balance}</div>
+        <footer className={styles.groupCardFooter}>
+          <span>{group.type}</span>
+          <Link href={`/groups/membership?groupId=${encodeURIComponent(group.id)}`}>My membership<FiArrowRight aria-hidden="true" /></Link>
+        </footer>
+      </article>
+    );
   }
 
   function renderGroupNavigation() {
@@ -288,11 +418,11 @@ function MyGroups() {
             );
           }
 
-          if (item.label === "Members" || item.label === "Contributions" || item.label === "Payouts" || item.label === "Transactions" || item.label === "Reports" || item.label === "Notifications") {
+          if (item.label === "Contributions" || item.label === "Payouts" || item.label === "Transactions" || item.label === "Reports" || item.label === "Notifications") {
             return (
               <Link
                 className={styles.navItem}
-                href={item.label === "Members" ? "/members" : item.label === "Contributions" ? "/contributions" : item.label === "Payouts" ? "/payouts" : item.label === "Transactions" ? "/transactions" : item.label === "Reports" ? "/reports" : "/notifications"}
+                href={item.label === "Contributions" ? "/contributions" : item.label === "Payouts" ? "/payouts" : item.label === "Transactions" ? "/transactions" : item.label === "Reports" ? "/reports" : "/notifications"}
                 key={item.label}
                 onClick={() => setSidebarOpen(false)}
               >
@@ -369,7 +499,7 @@ function MyGroups() {
             <nav className={styles.breadcrumb} aria-label="Breadcrumb"><Link href="/dashboard">Workspace</Link><span>/</span><span>My Groups</span></nav>
           </div>
           <div className={styles.topBarEnd}>
-            {!showWelcomeEmptyState && <label className={styles.searchBox}><FiSearch aria-hidden="true" /><input aria-label="Search groups" onChange={(event) => setSearchQuery(event.currentTarget.value)} placeholder="Search groups" value={searchQuery} /></label>}
+            {!showWelcomeEmptyState && <label className={styles.searchBox}><FiSearch aria-hidden="true" /><input aria-label={searchPlaceholder} onChange={(event) => setSearchQuery(event.currentTarget.value)} placeholder={searchPlaceholder} value={searchQuery} /></label>}
             <Link className={styles.notificationButton} href="/notifications" aria-label="Notifications, 4 unread"><FiBell aria-hidden="true" /><span>4</span></Link>
             <span aria-label={user?.fullName} className={styles.topAvatar}>{initials}</span>
           </div>
@@ -409,13 +539,64 @@ function MyGroups() {
           <section className={styles.pageHeading}>
             <div>
               <h1>My Groups</h1>
-              <p>Manage your Ajo, Esusu, and cooperative thrift circles.</p>
+              <p>Manage the circles you run and the ones you’ve joined.</p>
             </div>
             {canCreateGroups && <Link className={styles.createButton} href="/groups/new"><FiPlus aria-hidden="true" /><span>Create group</span></Link>}
           </section>
 
+          <div className={styles.groupTabs} role="tablist" aria-label="Group lists">
+            {([["organizing", "Organizing", organizingGroups.length], ["joined", "Joined", joinedGroups.length]] as const).map(([id, label, count]) => (
+              <button
+                aria-controls="groups-tab-panel"
+                aria-selected={tab === id}
+                className={tab === id ? styles.groupTabActive : ""}
+                id={`groups-tab-${id}`}
+                key={id}
+                onClick={() => selectTab(id)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                  const next = id === "organizing" ? "joined" : "organizing";
+                  selectTab(next);
+                  document.getElementById(`groups-tab-${next}`)?.focus();
+                }}
+                role="tab"
+                tabIndex={tab === id ? 0 : -1}
+                type="button"
+              >
+                <span>{label}</span>
+                <span className={styles.groupTabCount}>{count}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className={styles.groupTabPanel} id="groups-tab-panel" role="tabpanel" aria-labelledby={`groups-tab-${tab}`}>
+          {tabGroups.length === 0 ? (
+            tab === "organizing" ? (
+              <section className={styles.tabEmptyCard} aria-labelledby="organizing-empty-title">
+                <span className={styles.tabEmptyIcon}><FiLayers aria-hidden="true" /></span>
+                <div>
+                  <h2 id="organizing-empty-title">You haven’t created a group yet</h2>
+                  <p>{canCreateGroups ? "Start an Ajo, Esusu or cooperative circle and invite members with a code." : "Your workspace role can view groups but not create them. Ask a workspace owner or admin to start one."}</p>
+                </div>
+                {canCreateGroups && <Link className={styles.createButton} href="/groups/new"><FiPlus aria-hidden="true" /><span>Create group</span></Link>}
+              </section>
+            ) : (
+              <section className={styles.tabEmptyCard} aria-labelledby="joined-empty-title">
+                <span className={styles.tabEmptyIcon}><FiUsers aria-hidden="true" /></span>
+                <div>
+                  <h2 id="joined-empty-title">You haven’t joined a group yet</h2>
+                  <p>Ask an organizer for an invitation code to join their circle.</p>
+                </div>
+                <div className={styles.tabEmptyActions}>
+                  <Link className={styles.createButton} href="/join"><FiUserPlus aria-hidden="true" /><span>Join a group</span></Link>
+                  <Link className={styles.tabEmptyLink} href="/join">Enter invitation code</Link>
+                </div>
+              </section>
+            )
+          ) : (
+          <>
           <section className={styles.filters} aria-label="Group filters">
-            <label className={`${styles.searchBox} ${styles.mobileSearchBox}`}><FiSearch aria-hidden="true" /><input aria-label="Search groups" onChange={(event) => setSearchQuery(event.currentTarget.value)} placeholder="Search groups" value={searchQuery} /></label>
+            <label className={`${styles.searchBox} ${styles.mobileSearchBox}`}><FiSearch aria-hidden="true" /><input aria-label={searchPlaceholder} onChange={(event) => setSearchQuery(event.currentTarget.value)} placeholder={searchPlaceholder} value={searchQuery} /></label>
             <div className={styles.filterGroup}>
               <span className={styles.filterLabel}>Type</span>
               <div className={styles.filterOptions}>
@@ -435,18 +616,18 @@ function MyGroups() {
           </section>
 
           {filteredGroups.length > 0 ? (
-            <section className={styles.groupGrid} aria-label="Savings groups">
+            tab === "joined" ? (
+              <section className={`${styles.groupGrid} ${styles.joinedGrid}`} aria-label="Groups you joined as a member">
+                {filteredGroups.map(renderJoinedCard)}
+              </section>
+            ) : (
+            <section className={styles.groupGrid} aria-label="Groups you organize">
               {filteredGroups.map((group) => {
-                const typeIcon = group.type === "Fixed Savings"
-                  ? <FiShoppingBag aria-hidden="true" />
-                  : group.type === "Cooperative Contribution"
-                    ? <FiUsers aria-hidden="true" />
-                    : <FiRepeat aria-hidden="true" />;
                 return (
                   <article className={styles.groupCard} key={group.id}>
                     <header className={styles.groupCardHeader}>
                       <div className={styles.groupTitleRow}>
-                        <span className={styles.groupTypeIcon}>{typeIcon}</span>
+                        <span className={styles.groupTypeIcon}>{groupTypeIcon(group.type)}</span>
                         <div>
                           <h2>{group.name}</h2>
                           <p>{group.type}</p>
@@ -465,14 +646,17 @@ function MyGroups() {
                 );
               })}
             </section>
+            )
           ) : (
             <section className={styles.emptyState}>
               <span><FiLayers aria-hidden="true" /></span>
               <h2>No groups match these filters</h2>
               <p>Try another group type or status.</p>
-              {canCreateGroups && <Link className={styles.createButton} href="/groups/new"><FiPlus aria-hidden="true" />Create group</Link>}
             </section>
           )}
+          </>
+          )}
+          </div>
           </>
           )}
         </main>

@@ -1794,6 +1794,256 @@
   outline-offset: 2px;
 }
 
+/* Organizing / Joined tabs */
+
+.groupTabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.groupTabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  transition: color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.groupTabs button:hover {
+  color: var(--ink);
+}
+
+.groupTabs button:focus-visible {
+  outline: 2px solid var(--forest-light);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.groupTabs .groupTabActive {
+  border-bottom-color: var(--forest);
+  color: var(--forest);
+}
+
+.groupTabCount {
+  min-width: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.groupTabActive .groupTabCount {
+  border-color: var(--mint);
+  color: var(--forest);
+  background: var(--mint);
+}
+
+.groupTabPanel {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Empty card for a tab with no groups */
+
+.tabEmptyCard {
+  display: flex;
+  width: min(100%, 448px);
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  margin: auto;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(16 43 37 / 5%);
+  text-align: center;
+}
+
+.tabEmptyIcon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--forest);
+  background: var(--mint);
+}
+
+.tabEmptyIcon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.tabEmptyCard h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.35px;
+  line-height: 28px;
+}
+
+.tabEmptyCard p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tabEmptyActions {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.tabEmptyLink {
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.tabEmptyLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Joined group cards */
+
+.joinedGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.joinedCard {
+  gap: 16px;
+}
+
+.joinedCard .groupTitleRow p {
+  font-size: 12px;
+}
+
+.joinedBadges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.roleBadge {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--forest);
+  background: #e6f4ee;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.joinedFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  font-size: 12px;
+}
+
+.joinedFacts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.joinedFacts dt {
+  color: var(--muted);
+}
+
+.joinedFacts dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.balancePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.balancePill svg {
+  width: 14px;
+  height: 14px;
+}
+
+.balancePaid {
+  color: var(--forest);
+  background: #e6f4ee;
+}
+
+.balanceDue {
+  color: #5c3d0a;
+  background: #fdf4e3;
+}
+
+.balanceNeutral {
+  color: var(--muted);
+  background: #f1f5f2;
+}
+
+.joinedCard .groupCardFooter > span {
+  font-size: 11px;
+}
+
+.joinedCard .groupCardFooter > a {
+  font-size: 12px;
+}
+
+@media (max-width: 1380px) {
+  .joinedGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 1180px) {
   .sidebar {
     width: 226px;
@@ -1810,7 +2060,8 @@
 }
 
 @media (max-width: 980px) {
-  .groupGrid {
+  .groupGrid,
+  .joinedGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

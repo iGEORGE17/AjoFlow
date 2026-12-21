@@ -18,7 +18,6 @@ import {
   FiSearch,
   FiSettings,
   FiShield,
-  FiUsers,
   FiX,
 } from "react-icons/fi";
 import styles from "./workspace-shell.module.css";
@@ -29,7 +28,6 @@ type WorkspaceSection = "Overview" | "My Groups" | "Members" | "Contributions" |
 const mainNavigation = [
   { label: "Overview", icon: <FiGrid aria-hidden="true" />, href: "/dashboard" },
   { label: "My Groups", icon: <FiLayers aria-hidden="true" />, href: "/groups" },
-  { label: "Members", icon: <FiUsers aria-hidden="true" />, href: "/members" },
   { label: "Contributions", icon: <FiDollarSign aria-hidden="true" />, href: "/contributions" },
   { label: "Payouts", icon: <FiCreditCard aria-hidden="true" />, href: "/payouts" },
   { label: "Transactions", icon: <FiActivity aria-hidden="true" />, href: "/transactions" },
@@ -42,6 +40,10 @@ const accountNavigation = [
   { label: "Settings", icon: <FiSettings aria-hidden="true" />, href: "/settings" },
   { label: "Help & support", icon: <FiHelpCircle aria-hidden="true" />, href: "/help" },
 ];
+
+function sectionHref(section: WorkspaceSection): string {
+  return [...mainNavigation, ...accountNavigation].find((item) => item.label === section)?.href ?? "/dashboard";
+}
 
 type WorkspaceShellProps = {
   activeSection: WorkspaceSection;
@@ -142,7 +144,7 @@ export default function WorkspaceShell({
         <header className={styles.topBar}>
           <div className={styles.topBarStart}>
             <button aria-label="Open navigation" className={styles.menuButton} onClick={() => setSidebarOpen(true)} type="button"><FiMenu aria-hidden="true" /></button>
-            <nav aria-label="Breadcrumb" className={styles.breadcrumb}><Link href="/dashboard">Workspace</Link><span>/</span>{breadcrumbDetail ? <><span className={styles.breadcrumbParent}>{activeSection}</span><span>/</span><span>{breadcrumbDetail}</span></> : <span>{activeSection}</span>}</nav>
+            <nav aria-label="Breadcrumb" className={styles.breadcrumb}><Link href="/dashboard">Workspace</Link><span>/</span>{breadcrumbDetail ? <><Link className={styles.breadcrumbParent} href={sectionHref(activeSection)}>{activeSection}</Link><span>/</span><span>{breadcrumbDetail}</span></> : <span>{activeSection}</span>}</nav>
           </div>
           <div className={styles.topBarEnd}>
             {onSearchChange && (

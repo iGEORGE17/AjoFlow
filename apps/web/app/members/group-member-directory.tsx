@@ -248,7 +248,7 @@ export default function GroupMemberDirectory() {
 
   return (
     <WorkspaceShell
-      activeSection="Members"
+      activeSection="My Groups"
       breadcrumbDetail={selectedGroup ? groupCode(selectedGroup) : undefined}
       headerAction={<Link className={styles.headerAction} href="/contributions"><FiPlus aria-hidden="true" />Record contribution</Link>}
     >

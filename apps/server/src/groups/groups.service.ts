@@ -74,12 +74,13 @@ export class GroupsService {
   async list(userId: string, businessId?: string) {
     if (businessId) {
       await this.businessPolicy.requireMembership(userId, businessId);
-      return this.db.query.groups.findMany({
-        columns: groupColumns,
+      const rows = await this.db.query.groups.findMany({
+        columns: { businessId: false },
         where: eq(groups.businessId, businessId),
-        with: { business: { columns: businessColumns } },
+        with: { business: { columns: businessColumns }, createdBy: { columns: { fullName: true } } },
         orderBy: desc(groups.createdAt),
       });
+      return rows.map((row) => withCreatorFlag(row, userId));
     }
 
     const [businessMemberships, groupMemberships] = await Promise.all([
@@ -93,15 +94,16 @@ export class GroupsService {
     const groupIds = [...new Set(groupMemberships.map((membership) => membership.groupId))];
     if (businessIds.length === 0 && groupIds.length === 0) return [];
 
-    return this.db.query.groups.findMany({
-      columns: groupColumns,
+    const rows = await this.db.query.groups.findMany({
+      columns: { businessId: false },
       where: or(
         businessIds.length > 0 ? inArray(groups.businessId, businessIds) : undefined,
         groupIds.length > 0 ? inArray(groups.id, groupIds) : undefined,
       ),
-      with: { business: { columns: businessColumns } },
+      with: { business: { columns: businessColumns }, createdBy: { columns: { fullName: true } } },
       orderBy: desc(groups.createdAt),
     });
+    return rows.map((row) => withCreatorFlag(row, userId));
   }
 
   async listMyMemberships(userId: string) {
@@ -396,4 +398,10 @@ export class GroupsService {
       .returning();
     return { ...omit(updated!, groupColumns), business: group.business, createdBy: group.createdBy };
   }
+}
+
+/** Replaces a group's creator ID with whether the given user created it. */
+function withCreatorFlag<T extends { createdById: string }>(row: T, userId: string) {
+  const { createdById, ...group } = row;
+  return { ...group, createdByMe: createdById === userId };
 }
