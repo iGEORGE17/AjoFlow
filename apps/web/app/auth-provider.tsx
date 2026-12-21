@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { apiFetch } from "../lib/api-fetch";
 
 export interface AuthenticatedUser {
   id: string;
@@ -100,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState("loading");
     setError(null);
     try {
-      const response = await fetch("/api/v1/auth/me", {
+      const response = await apiFetch("/api/v1/auth/me", {
         cache: "no-store",
         credentials: "same-origin",
       });
@@ -158,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [pathname, reloadUser]);
 
   const logout = useCallback(async () => {
-    const response = await fetch("/api/v1/auth/logout", {
+    const response = await apiFetch("/api/v1/auth/logout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FiArrowLeft, FiArrowRight, FiCalendar, FiCheck, FiClock, FiDollarSign, FiInfo, FiLayers, FiLock, FiUsers } from "react-icons/fi";
 import styles from "./join-flow.module.css";
+import { apiFetch } from "../../lib/api-fetch";
 
 type Invitation = {
   group: {
@@ -35,7 +36,7 @@ type ApiEnvelope<T> = { success: boolean; data?: T; error?: { message?: string }
 type AcceptedInvitation = { memberNumber: number; alreadyMember: boolean; group: { name: string } };
 
 async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, {
+  const response = await apiFetch(`/api/v1/${path}`, {
     ...init,
     headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
     credentials: "same-origin",

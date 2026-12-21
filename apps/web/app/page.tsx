@@ -17,6 +17,7 @@ import {
 import { FaApple } from "react-icons/fa";
 import { FcGoogle } from "react-icons/fc";
 import styles from "./page.module.css";
+import { apiFetch } from "../lib/api-fetch";
 
 type AuthView = "login" | "register" | "forgot" | "reset" | "verify";
 
@@ -72,7 +73,7 @@ function consumePendingInvitationPath(): string | null {
 }
 
 async function postApi<T>(path: string, payload: unknown): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, {
+  const response = await apiFetch(`/api/v1/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
@@ -129,7 +130,7 @@ function Field({
 }
 
 async function getApi<T>(path: string): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, {
+  const response = await apiFetch(`/api/v1/${path}`, {
     cache: "no-store",
     credentials: "same-origin",
   });
@@ -188,9 +189,6 @@ export default function Home() {
           getApi<GroupMembership[]>("groups/memberships"),
           getApi<BusinessAccess[]>("businesses"),
         ]);
-        const isGroupMember = memberships.some(
-          (membership) => membership.role === "member",
-        );
         const isOrganizer =
           memberships.some((membership) => membership.role === "organizer") ||
           businesses.some((business) =>
@@ -204,9 +202,11 @@ export default function Home() {
         const destination = consumePendingInvitationPath() ?? (
           isNewAccount
             ? "/welcome"
-            : isGroupMember || (groups.length > 0 && !isOrganizer)
-              ? "/member-portal"
-              : "/dashboard"
+            : isOrganizer
+              ? "/dashboard"
+              // Someone who only belongs to groups as a member starts at the
+              // groups they joined.
+              : "/groups?tab=joined"
         );
         router.replace(destination);
         router.refresh();

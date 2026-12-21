@@ -1,3 +1,5 @@
+import { apiFetch } from "./api-fetch";
+
 export type ApiGroup = {
   id: string;
   name: string;
@@ -80,7 +82,7 @@ type ApiResponse<T> = {
 };
 
 export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, {
+  const response = await apiFetch(`/api/v1/${path}`, {
     cache: "no-store",
     credentials: "same-origin",
   });

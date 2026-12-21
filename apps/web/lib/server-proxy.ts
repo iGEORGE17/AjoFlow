@@ -150,7 +150,9 @@ export async function proxyToServer(
   let body: BodyInit | undefined = hasBody ? await request.arrayBuffer() : undefined;
   const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
 
-  if (endpoint === "v1/auth/logout" && refreshToken) {
+  // The refresh token lives in an httpOnly cookie, so the browser can't send
+  // it; these endpoints get it from the cookie instead.
+  if ((endpoint === "v1/auth/logout" || endpoint === "v1/auth/refresh") && refreshToken) {
     headers.set("content-type", "application/json");
     body = JSON.stringify({ refreshToken });
   }
@@ -176,37 +178,15 @@ export async function proxyToServer(
       `api${pathSuffix}${request.nextUrl.search}`,
       serverBaseUrl,
     );
-    const fetchUpstream = (authHeaders: Headers) =>
-      fetch(targetUrl, {
-        method: request.method,
-        headers: authHeaders,
-        body,
-        cache: "no-store",
-      });
-
-    let upstream = await fetchUpstream(headers);
-    let rotatedTokens: { accessToken: string; refreshToken: string } | null = null;
-
-    if (
-      upstream.status === 401 &&
-      refreshToken &&
-      !AUTH_ENDPOINTS.has(endpoint)
-    ) {
-      const refreshResponse = await fetch(new URL("api/v1/auth/refresh", serverBaseUrl), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
-        cache: "no-store",
-      });
-      if (refreshResponse.ok && isJsonResponse(refreshResponse)) {
-        const refreshBody: unknown = await refreshResponse.json();
-        rotatedTokens = getTokens(refreshBody);
-        if (rotatedTokens) {
-          headers.set("authorization", `Bearer ${rotatedTokens.accessToken}`);
-          upstream = await fetchUpstream(headers);
-        }
-      }
-    }
+    // Session renewal is left to the browser (lib/api-fetch.ts), which makes
+    // concurrent requests share one refresh. Refreshing here, once per
+    // request, raced: refresh tokens work once, so all but one failed.
+    const upstream = await fetch(targetUrl, {
+      method: request.method,
+      headers,
+      body,
+      cache: "no-store",
+    });
 
     // The API always answers in JSON. Anything else is a failure in front of
     // or around it (e.g. a crashed server), so report it instead of relaying a
@@ -225,7 +205,7 @@ export async function proxyToServer(
     const responseBody = AUTH_ENDPOINTS.has(endpoint)
       ? ((await upstream.json()) as unknown)
       : undefined;
-    const tokens = getTokens(responseBody) ?? rotatedTokens;
+    const tokens = getTokens(responseBody);
     const safeBody =
       endpoint === "v1/auth/logout" && upstream.ok
         ? { success: true, data: { loggedOut: true }, meta: null }
@@ -237,16 +217,6 @@ export async function proxyToServer(
       });
       if (tokens) setAuthCookies(response, tokens);
       if (endpoint === "v1/auth/logout" && upstream.ok) clearAuthCookies(response);
-      return response;
-    }
-
-    if (tokens) {
-      const response = new NextResponse(upstream.body, {
-          status: upstream.status,
-          statusText: upstream.statusText,
-          headers: responseHeaders,
-      });
-      setAuthCookies(response, tokens);
       return response;
     }
 

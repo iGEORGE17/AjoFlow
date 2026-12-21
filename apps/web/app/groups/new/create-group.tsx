@@ -13,6 +13,7 @@ import {
   FiUsers,
 } from "react-icons/fi";
 import styles from "./create-group.module.css";
+import { apiFetch } from "../../../lib/api-fetch";
 
 type Business = { id: string; name: string; membershipRole: "owner" | "admin" | "staff" | "viewer" };
 type ApiGroup = { id: string; name: string; inviteCode: string };
@@ -22,7 +23,7 @@ type Frequency = "daily" | "weekly" | "biweekly" | "monthly" | "custom";
 type PaymentMethod = "cash" | "bank_transfer" | "both";
 
 async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, {
+  const response = await apiFetch(`/api/v1/${path}`, {
     ...init,
     headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
     credentials: "same-origin",

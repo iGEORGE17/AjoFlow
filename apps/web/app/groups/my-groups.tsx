@@ -43,6 +43,7 @@ import {
   summarizeMembership,
   type MembershipData,
 } from "../../lib/membership";
+import { apiFetch } from "../../lib/api-fetch";
 
 type GroupStatus = "Draft" | "Active" | "Paused" | "Completed" | "Archived";
 type GroupType =
@@ -98,7 +99,7 @@ type ApiEnvelope<T> = {
 };
 
 async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, {
+  const response = await apiFetch(`/api/v1/${path}`, {
     ...init,
     headers: {
       ...(init?.body ? { "Content-Type": "application/json" } : {}),

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FiArrowRight, FiCalendar, FiCheck, FiInfo, FiLayers, FiUsers } from "react-icons/fi";
 import styles from "./join-flow.module.css";
+import { apiFetch } from "../../lib/api-fetch";
 
 type InvitationSummary = { group: { id: string; name: string }; organizer: { fullName: string }; business: { name: string }; nextDueDate: string | null; contributionPlan: null | { amountKobo: number | string; frequency: string } };
 type Membership = { groupId: string };
@@ -26,8 +27,8 @@ export default function JoinSuccess({ code, position }: { code: string; position
       let redirecting = false;
       try {
         const [invitationResponse, membershipResponse] = await Promise.all([
-          fetch(`/api/v1/groups/invitations/${encodeURIComponent(code)}`, { credentials: "same-origin", cache: "no-store" }),
-          fetch("/api/v1/groups/memberships", { credentials: "same-origin", cache: "no-store" }),
+          apiFetch(`/api/v1/groups/invitations/${encodeURIComponent(code)}`, { credentials: "same-origin", cache: "no-store" }),
+          apiFetch("/api/v1/groups/memberships", { credentials: "same-origin", cache: "no-store" }),
         ]);
         const [invitationResult, membershipResult] = await Promise.all([
           invitationResponse.json() as Promise<ApiEnvelope<InvitationSummary>>,
