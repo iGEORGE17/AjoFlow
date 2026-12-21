@@ -10,6 +10,10 @@ export type ApiGroup = {
   endDate: string | null;
   createdAt: string;
   business: { id: string; name: string };
+  inviteCode?: string;
+  /** True when the signed-in user created this group. */
+  createdByMe?: boolean;
+  createdBy?: { fullName: string } | null;
 };
 
 export type ApiMember = {
