@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   FiCheckCircle,
   FiChevronDown,
-  FiChevronsUpDown,
   FiInfo,
   FiLayers,
+  FiList,
+  FiPlus,
   FiSearch,
   FiSend,
+  FiUserPlus,
   FiUsers,
   FiX,
 } from "react-icons/fi";
@@ -35,6 +37,14 @@ const money = (amount: number) => new Intl.NumberFormat("en-NG", {
   currency: "NGN",
   maximumFractionDigits: 0,
 }).format(amount);
+
+const frequencyShort: Record<string, string> = { daily: "day", weekly: "wk", biweekly: "2 wks", monthly: "mo", quarterly: "qtr" };
+
+type GroupStats = { members: number; amount: number | null; frequency: string | null };
+
+function groupCode(group: GroupSummary) {
+  return group.inviteCode ?? group.id.slice(0, 8).toUpperCase();
+}
 
 const groupTypeLabel: Record<ApiGroup["groupType"], string> = {
   rotational_ajo: "Rotating Ajo",
@@ -64,6 +74,8 @@ export default function GroupMemberDirectory() {
   const [page, setPage] = useState(1);
   const [profileMemberId, setProfileMemberId] = useState("");
   const [notice, setNotice] = useState("");
+  const [groupStats, setGroupStats] = useState<Record<string, GroupStats>>({});
+  const pickerRef = useRef<HTMLDivElement>(null);
   const pageSize = 8;
 
   useEffect(() => {
@@ -107,7 +119,17 @@ export default function GroupMemberDirectory() {
       apiGet<ApiContribution[]>(`contributions?groupId=${groupId}`),
       apiGet<ApiPayoutSchedule[]>(`groups/${groupId}/payout-schedules`),
     ]).then(([members, dues, contributions, payoutSchedules]) => {
-      if (active) setGroupData({ members, dues, contributions, payoutSchedules });
+      if (!active) return;
+      setGroupData({ members, dues, contributions, payoutSchedules });
+      const plan = dues[0]?.plan;
+      setGroupStats((current) => ({
+        ...current,
+        [selectedGroup.id]: {
+          members: members.filter((member) => member.status === "active" && member.role === "member").length,
+          amount: plan ? koboToNaira(plan.amountKobo) : null,
+          frequency: plan?.frequency ?? null,
+        },
+      }));
     }).catch((error: unknown) => {
       if (active) setGroupError(error instanceof Error ? error.message : "Unable to load this group’s member directory.");
     }).finally(() => {
@@ -177,6 +199,17 @@ export default function GroupMemberDirectory() {
     setPage(1);
   }
 
+  async function copyReminder(member: DirectoryMember) {
+    if (!selectedGroup) return;
+    const message = `Hi ${member.name.split(" ")[0]}, this is a reminder that your ${selectedGroup.name} contribution has ${money(member.outstanding)} outstanding. Please pay as soon as you can. Thank you.`;
+    try {
+      await navigator.clipboard.writeText(message);
+      setNotice(`Reminder for ${member.name} copied. Paste it into WhatsApp or SMS.`);
+    } catch {
+      setNotice(`Send ${member.name} this reminder: ${message}`);
+    }
+  }
+
   async function copyInviteLink() {
     if (!selectedGroup?.inviteCode) {
       setNotice("This group does not have an invitation code yet.");
@@ -196,6 +229,15 @@ export default function GroupMemberDirectory() {
   }, [memberSearch, statusFilter]);
 
   useEffect(() => {
+    if (!isPickerOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) setIsPickerOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [isPickerOpen]);
+
+  useEffect(() => {
     if (!profileMember) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") setProfileMemberId("");
@@ -205,7 +247,11 @@ export default function GroupMemberDirectory() {
   }, [profileMember]);
 
   return (
-    <WorkspaceShell activeSection="Members">
+    <WorkspaceShell
+      activeSection="Members"
+      breadcrumbDetail={selectedGroup ? groupCode(selectedGroup) : undefined}
+      headerAction={<Link className={styles.headerAction} href="/contributions"><FiPlus aria-hidden="true" />Record contribution</Link>}
+    >
       {notice && <div className={styles.notice} role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")} type="button"><FiX aria-hidden="true" /></button></div>}
       {isLoadingGroups ? (
         <EmptyStateStage><section className={styles.stateCard} role="status"><span className={styles.stateIcon}><FiUsers aria-hidden="true" /></span><h1>Loading groups</h1><p>Fetching your group list and member rosters.</p></section></EmptyStateStage>
@@ -217,36 +263,45 @@ export default function GroupMemberDirectory() {
         <>
           <section className={styles.pageHeading}>
             <div><h1>Member Directory by Group</h1><p>Select a savings circle to view its member roster, payout slots, and payment status.</p></div>
-            <Link className={styles.secondaryButton} href="/members">View all members</Link>
+            <Link className={styles.secondaryButton} href="/members"><FiList aria-hidden="true" />View all members</Link>
           </section>
 
           <section className={styles.groupPicker} aria-label="Find and select a savings group">
             <div className={styles.pickerRow}>
-              <div className={styles.pickerField}>
-                <span className={styles.pickerLabel}>Select a group <small>{groups.length} total</small></span>
+              <div className={styles.pickerField} ref={pickerRef}>
+                <span className={styles.pickerLabel}>Active group <small>({groups.length.toLocaleString("en-NG")} total {groups.length === 1 ? "group" : "groups"})</small></span>
                 <button aria-expanded={isPickerOpen} aria-haspopup="listbox" className={styles.pickerButton} onClick={() => setIsPickerOpen((open) => !open)} type="button">
-                  {selectedGroup && <><span className={styles.groupCode}>{selectedGroup.inviteCode ?? selectedGroup.id.slice(0, 8).toUpperCase()}</span><strong>{selectedGroup.name}</strong><span className={styles.pickerCount}>{activeCount} members</span></>}
-                  <FiChevronsUpDown aria-hidden="true" />
+                  {selectedGroup && <><span className={styles.groupCode}>{groupCode(selectedGroup)}</span><strong>{selectedGroup.name}</strong><span className={styles.pickerCount}>{activeCount} members</span></>}
+                  <FiChevronDown aria-hidden="true" />
                 </button>
                 {isPickerOpen && <div className={styles.groupDropdown}>
-                  <label className={styles.groupSearch}><FiSearch aria-hidden="true" /><input aria-label="Search groups by name or ID" autoFocus onChange={(event) => setGroupSearch(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Escape") setIsPickerOpen(false); }} placeholder="Search groups by name or ID..." value={groupSearch} /></label>
+                  <label className={styles.groupSearch}><FiSearch aria-hidden="true" /><input aria-label="Search groups by name or ID" autoFocus onChange={(event) => setGroupSearch(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Escape") setIsPickerOpen(false); }} placeholder={`Search ${groups.length.toLocaleString("en-NG")} ${groups.length === 1 ? "group" : "groups"} by name or group ID...`} value={groupSearch} /></label>
                   <div className={styles.groupOptions} role="listbox" aria-label="Matching groups">
-                    {filteredGroups.map((group) => <button aria-selected={group.id === selectedGroupId} className={group.id === selectedGroupId ? styles.groupOptionSelected : ""} key={group.id} onClick={() => selectGroup(group.id)} role="option" type="button"><span><small>{group.inviteCode ?? group.id.slice(0, 8).toUpperCase()}</small><strong>{group.name}</strong></span><span>{group.status}</span></button>)}
+                    {filteredGroups.map((group) => {
+                      const stats = groupStats[group.id];
+                      const detail = stats
+                        ? `${stats.members} ${stats.members === 1 ? "member" : "members"}${stats.amount !== null ? ` · ${money(stats.amount)}/${frequencyShort[stats.frequency ?? ""] ?? stats.frequency}` : ""}`
+                        : groupTypeLabel[group.groupType];
+                      return <button aria-selected={group.id === selectedGroupId} className={group.id === selectedGroupId ? styles.groupOptionSelected : ""} key={group.id} onClick={() => selectGroup(group.id)} role="option" type="button"><span><small>{groupCode(group)}</small><strong>{group.name}</strong></span><span>{detail}</span></button>;
+                    })}
                     {filteredGroups.length === 0 && <p className={styles.noGroupMatches}>No groups match that search.</p>}
                   </div>
                 </div>}
               </div>
-              <div className={styles.recentGroups}><span>Recent groups</span><div>{recentGroups.map((group) => <button aria-pressed={group.id === selectedGroupId} className={group.id === selectedGroupId ? styles.recentSelected : ""} key={group.id} onClick={() => selectGroup(group.id)} type="button">{group.inviteCode ?? group.id.slice(0, 8).toUpperCase()}</button>)}</div></div>
+              <div className={styles.recentGroups}><span>Recent groups</span><div>{recentGroups.map((group) => <button aria-pressed={group.id === selectedGroupId} className={group.id === selectedGroupId ? styles.recentSelected : ""} key={group.id} onClick={() => selectGroup(group.id)} type="button">{groupCode(group)}</button>)}</div></div>
             </div>
           </section>
 
           {selectedGroup && <>
             <section className={styles.groupContext} aria-labelledby="selected-group-title">
               <div className={styles.groupContextCopy}>
-                <div className={styles.groupContextTitle}><h2 id="selected-group-title">{selectedGroup.name}</h2><span className={styles.groupId}>ID: {selectedGroup.inviteCode ?? selectedGroup.id.slice(0, 8).toUpperCase()}</span><span className={styles.groupType}>{groupTypeLabel[selectedGroup.groupType]} · {activeCount} members</span></div>
+                <div className={styles.groupContextTitle}><h2 id="selected-group-title">{selectedGroup.name}</h2><span className={styles.groupId}>ID: {groupCode(selectedGroup)}</span><span className={styles.groupType}>{groupTypeLabel[selectedGroup.groupType]} · {activeCount} members</span></div>
                 <p>{plan ? `Contribution: ${money(amount)} / ${plan.frequency} · Cycle pool: ${money(amount * activeCount)} · ` : "Contribution plan not set · "}{nextPayout ? `Next payout: ${formatDate(nextPayout.scheduledDate)} (${nextPayout.member.fullName})` : "No upcoming payout scheduled"}</p>
               </div>
-              <button className={styles.primaryButton} onClick={() => void copyInviteLink()} type="button"><FiSend aria-hidden="true" />Invite to group</button>
+              <div className={styles.groupContextActions}>
+                <button className={styles.secondaryButton} onClick={() => void copyInviteLink()} type="button"><FiSend aria-hidden="true" />Invite to group</button>
+                <Link className={styles.primaryButton} href="/members"><FiUserPlus aria-hidden="true" />Add member</Link>
+              </div>
             </section>
 
             {groupError ? <section className={styles.inlineError} role="alert"><FiInfo aria-hidden="true" /><span>{groupError}</span></section> : isLoadingGroup ? <section className={styles.loadingRoster} role="status"><span className={styles.spinner} />Loading {selectedGroup.name} members…</section> : <>
@@ -260,7 +315,11 @@ export default function GroupMemberDirectory() {
                   {visibleMembers.length > 0 ? <table className={styles.memberTable}>
                     <thead><tr><th scope="col">Payout slot</th><th scope="col">Member name</th><th scope="col">Phone</th><th className={styles.numeric} scope="col">Contributed</th><th className={styles.numeric} scope="col">Outstanding</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                     <tbody>{visibleMembers.map((member) => <tr key={member.id}>
-                      <td className={styles.payoutSlot}>{member.payoutSlot}</td><td className={styles.memberName}>{member.name}</td><td className={styles.phone}>{member.phone}</td><td className={styles.numeric}>{money(member.contributed)}</td><td className={styles.numeric}>{money(member.outstanding)}</td><td><MemberStatusBadge status={member.status} /></td><td><button className={styles.profileButton} onClick={() => setProfileMemberId(member.id)} type="button">View profile</button></td>
+                      <td className={styles.payoutSlot}>{member.payoutSlot}</td><td className={styles.memberName}>{member.name}</td><td className={styles.phone}>{member.phone}</td><td className={styles.numeric}>{money(member.contributed)}</td><td className={styles.numeric}>{money(member.outstanding)}</td><td><MemberStatusBadge status={member.status} /></td><td>{member.status === "Partial"
+                        ? <Link className={styles.profileButton} href="/contributions">Record payment</Link>
+                        : member.status === "Overdue"
+                          ? <button className={styles.profileButton} onClick={() => void copyReminder(member)} type="button">Send reminder</button>
+                          : <button className={styles.profileButton} onClick={() => setProfileMemberId(member.id)} type="button">View profile</button>}</td>
                     </tr>)}</tbody>
                   </table> : <div className={styles.noMembers}><span><FiUsers aria-hidden="true" /></span><h2>{members.length ? "No members match these filters" : "No members in this group yet"}</h2><p>{members.length ? "Try another name, phone number, or status." : "Share the group invitation link to add the first member."}</p></div>}
                 </div>

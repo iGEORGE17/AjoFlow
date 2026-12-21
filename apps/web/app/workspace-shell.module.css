@@ -74,6 +74,7 @@
 .breadcrumb a { color: #7b8780; text-decoration: none; }
 .breadcrumb a:hover { color: var(--forest); }
 .breadcrumb span:last-child { color: var(--ink); font-weight: 600; }
+.breadcrumb .breadcrumbParent { color: #7b8780; font-weight: 400; }
 .headerSearch { display: flex; width: min(220px, 22vw); min-width: 155px; height: 36px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: #718078; background: #fbfcfb; }
 .headerSearch svg { width: 15px; height: 15px; flex: 0 0 auto; }
 .headerSearch input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: 11px; }

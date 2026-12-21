@@ -45,6 +45,8 @@ const accountNavigation = [
 
 type WorkspaceShellProps = {
   activeSection: WorkspaceSection;
+  /** Extra breadcrumb level after the section, such as the selected group's ID. */
+  breadcrumbDetail?: string;
   children: ReactNode;
   headerAction?: ReactNode;
   searchValue?: string;
@@ -55,6 +57,7 @@ type WorkspaceShellProps = {
 
 export default function WorkspaceShell({
   activeSection,
+  breadcrumbDetail,
   children,
   headerAction,
   searchValue,
@@ -139,7 +142,7 @@ export default function WorkspaceShell({
         <header className={styles.topBar}>
           <div className={styles.topBarStart}>
             <button aria-label="Open navigation" className={styles.menuButton} onClick={() => setSidebarOpen(true)} type="button"><FiMenu aria-hidden="true" /></button>
-            <nav aria-label="Breadcrumb" className={styles.breadcrumb}><Link href="/dashboard">Workspace</Link><span>/</span><span>{activeSection}</span></nav>
+            <nav aria-label="Breadcrumb" className={styles.breadcrumb}><Link href="/dashboard">Workspace</Link><span>/</span>{breadcrumbDetail ? <><span className={styles.breadcrumbParent}>{activeSection}</span><span>/</span><span>{breadcrumbDetail}</span></> : <span>{activeSection}</span>}</nav>
           </div>
           <div className={styles.topBarEnd}>
             {onSearchChange && (
