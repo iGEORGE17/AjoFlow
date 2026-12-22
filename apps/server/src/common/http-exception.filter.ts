@@ -22,6 +22,35 @@ function postgresErrorCode(error: unknown): string | undefined {
 }
 
 /**
+ * Describes an unexpected error for the logs. Drizzle's query errors put the
+ * bound parameters (emails, phone numbers, tokens) in their message and keep
+ * the driver's reason only in `cause`, so this logs the SQL text and the
+ * cause chain, never the parameters.
+ */
+function describeForLog(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const query = (error as { query?: unknown }).query;
+  const lines =
+    typeof query === "string"
+      ? [
+          `Failed query: ${query}`,
+          // The stack repeats the message, parameters included: keep only frames.
+          ...(error.stack?.split("\n").filter((line) => /^\s+at /.test(line)) ?? []),
+        ]
+      : [error.stack ?? error.message];
+  for (let current = error.cause, depth = 0; current && depth < 5; depth++) {
+    if (!(current instanceof Error)) {
+      lines.push(`Caused by: ${String(current)}`);
+      break;
+    }
+    const code = (current as { code?: unknown }).code;
+    lines.push(`Caused by: ${typeof code === "string" ? `[${code}] ` : ""}${current.message}`);
+    current = current.cause;
+  }
+  return lines.join("\n");
+}
+
+/**
  * Postgres "data exception" errors (SQLSTATE class 22: a malformed uuid,
  * an impossible date, a value too long) come from bad input that got past
  * validation. Report them as a 400 without exposing database details.
@@ -45,7 +74,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const exception = asClientError(caught);
     if (!(exception instanceof HttpException)) {
       // Unexpected errors would otherwise leave no trace in the logs.
-      this.logger.error(caught instanceof Error ? (caught.stack ?? caught.message) : String(caught));
+      this.logger.error(describeForLog(caught));
     }
     const context = host.switchToHttp();
     const response = context.getResponse<{

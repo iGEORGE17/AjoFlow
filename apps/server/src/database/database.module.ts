@@ -18,6 +18,27 @@ export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 /** Either the database or an open transaction; both run the same queries. */
 export type DbExecutor = Database | Transaction;
 
+/**
+ * Supabase's Session pooler (port 5432) gives each client its own server
+ * connection and allows only `pool_size` of them (15 on small plans). Every
+ * serverless instance keeps its own pool open, so a deployment on it soon
+ * fails every query with "max clients reached in session mode". The app
+ * belongs on the Transaction pooler (port 6543); the Session pooler is for
+ * migrations, which need its stable connection for their advisory lock.
+ */
+function warnOnSessionPoolerInServerless(
+  connectionString: string | undefined,
+  serverless: boolean,
+): void {
+  if (!connectionString || !serverless) return;
+  const url = new URL(connectionString);
+  if (url.hostname.endsWith(".pooler.supabase.com") && (url.port || "5432") === "5432") {
+    new Logger("Database").warn(
+      "DATABASE_URL points at Supabase's Session pooler (port 5432), which runs out of connections under serverless traffic. Use the Transaction pooler string (port 6543) for the deployed server.",
+    );
+  }
+}
+
 /** Injects the Drizzle database. */
 export const InjectDb = () => Inject(DRIZZLE);
 
@@ -28,7 +49,9 @@ export const InjectDb = () => Inject(DRIZZLE);
       provide: DRIZZLE,
       inject: [ConfigService],
       useFactory: (config: ConfigService): Database => {
-        const pool = new Pool(buildPoolConfig((key) => config.get<string>(key)));
+        const poolConfig = buildPoolConfig((key) => config.get<string>(key));
+        warnOnSessionPoolerInServerless(poolConfig.connectionString, Boolean(config.get<string>("VERCEL")));
+        const pool = new Pool(poolConfig);
         // An idle client losing its connection emits "error" on the pool.
         // Without a listener that would crash the process.
         pool.on("error", (error) => {
