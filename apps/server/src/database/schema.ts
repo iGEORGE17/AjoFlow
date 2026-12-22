@@ -321,6 +321,30 @@ export const idempotencyKeys = pgTable(
   (t) => [uniqueIndex().on(t.scope, t.key)],
 ).enableRLS();
 
+// Notifications are worked out from the records above when they are read, so
+// only their read state is stored. A notification that happened before
+// `readAllAt` (set by "Mark all as read") or that has a row in
+// notification_reads counts as read.
+export const notificationCursors = pgTable("notification_cursors", {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  readAllAt: timestamp({ withTimezone: true }).notNull(),
+}).enableRLS();
+
+export const notificationReads = pgTable(
+  "notification_reads",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    notificationKey: varchar({ length: 120 }).notNull(),
+    readAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex().on(t.userId, t.notificationKey)],
+).enableRLS();
+
 // Relations power `db.query.*.findFirst/findMany({ with: ... })`. They don't
 // change the database schema.
 

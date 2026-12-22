@@ -8,6 +8,7 @@ import { BusinessesModule } from "./businesses/businesses.module.js";
 import { GroupsModule } from "./groups/groups.module.js";
 import { ContributionsModule } from "./contributions/contributions.module.js";
 import { PayoutsModule } from "./payouts/payouts.module.js";
+import { NotificationsModule } from "./notifications/notifications.module.js";
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { PayoutsModule } from "./payouts/payouts.module.js";
     GroupsModule,
     ContributionsModule,
     PayoutsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

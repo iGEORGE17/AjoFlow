@@ -22,6 +22,7 @@ import {
 } from "react-icons/fi";
 import styles from "./workspace-shell.module.css";
 import { getUserInitials, useAuth } from "./auth-provider";
+import { badgeText, useUnreadNotificationCount } from "../lib/notifications";
 
 type WorkspaceSection = "Overview" | "My Groups" | "Members" | "Contributions" | "Payouts" | "Transactions" | "Reports" | "Notifications" | "Subscription" | "Settings" | "Help & support";
 
@@ -54,7 +55,6 @@ type WorkspaceShellProps = {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
-  notificationCount?: number;
 };
 
 export default function WorkspaceShell({
@@ -65,9 +65,9 @@ export default function WorkspaceShell({
   searchValue,
   onSearchChange,
   searchPlaceholder = "Search members, groups...",
-  notificationCount = 4,
 }: WorkspaceShellProps) {
   const { user, logout } = useAuth();
+  const unreadCount = useUnreadNotificationCount();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const initials = getUserInitials(user?.fullName ?? "");
@@ -87,7 +87,7 @@ export default function WorkspaceShell({
         <>
           <span className={styles.navIcon}>{item.icon}</span>
           <span>{item.label}</span>
-          {item.label === "Notifications" && notificationCount > 0 && <span className={styles.navBadge}>{notificationCount}</span>}
+          {item.label === "Notifications" && unreadCount ? <span aria-label={`${unreadCount} unread`} className={styles.navBadge}>{badgeText(unreadCount)}</span> : null}
         </>
       );
 
@@ -154,7 +154,7 @@ export default function WorkspaceShell({
               </label>
             )}
             {headerAction}
-            <Link aria-label={`Notifications, ${notificationCount} unread`} className={styles.notificationButton} href="/notifications"><FiBell aria-hidden="true" />{notificationCount > 0 && <span>{notificationCount}</span>}</Link>
+            <Link aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} className={styles.notificationButton} href="/notifications"><FiBell aria-hidden="true" />{unreadCount ? <span>{badgeText(unreadCount)}</span> : null}</Link>
             <span aria-label={user?.fullName} className={styles.topAvatar}>{initials}</span>
           </div>
         </header>

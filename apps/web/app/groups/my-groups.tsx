@@ -44,6 +44,7 @@ import {
   type MembershipData,
 } from "../../lib/membership";
 import { apiFetch } from "../../lib/api-fetch";
+import { badgeText, useUnreadNotificationCount } from "../../lib/notifications";
 
 type GroupStatus = "Draft" | "Active" | "Paused" | "Completed" | "Archived";
 type GroupType =
@@ -145,7 +146,7 @@ const mainNavigation = [
   { label: "Payouts", icon: <FiCreditCard aria-hidden="true" /> },
   { label: "Transactions", icon: <FiActivity aria-hidden="true" /> },
   { label: "Reports", icon: <FiBarChart2 aria-hidden="true" /> },
-  { label: "Notifications", icon: <FiBell aria-hidden="true" />, badge: "4" },
+  { label: "Notifications", icon: <FiBell aria-hidden="true" /> },
 ];
 
 const accountNavigation = [
@@ -181,6 +182,7 @@ const statusOptions: Array<GroupStatus | "All statuses"> = [
 ];
 function MyGroups() {
   const { user, logout } = useAuth();
+  const unreadCount = useUnreadNotificationCount();
   const [groups, setGroups] = useState<SavingsGroup[]>([]);
   const [memberships, setMemberships] = useState<ApiMembership[]>([]);
   const [joinedDetails, setJoinedDetails] = useState<Record<string, JoinedDetails>>({});
@@ -308,10 +310,6 @@ function MyGroups() {
   );
   function selectNavigation(label: string) {
     setSidebarOpen(false);
-    if (label === "Notifications") {
-      setNotice("You have 4 unread notifications in this preview.");
-      return;
-    }
     setNotice(`${label} is not available in this workspace preview yet.`);
   }
 
@@ -388,7 +386,7 @@ function MyGroups() {
             <>
               <span className={styles.navIcon}>{item.icon}</span>
               <span>{item.label}</span>
-              {"badge" in item && <span className={styles.navBadge}>{item.badge}</span>}
+              {item.label === "Notifications" && unreadCount ? <span aria-label={`${unreadCount} unread`} className={styles.navBadge}>{badgeText(unreadCount)}</span> : null}
             </>
           );
 
@@ -501,7 +499,7 @@ function MyGroups() {
           </div>
           <div className={styles.topBarEnd}>
             {!showWelcomeEmptyState && <label className={styles.searchBox}><FiSearch aria-hidden="true" /><input aria-label={searchPlaceholder} onChange={(event) => setSearchQuery(event.currentTarget.value)} placeholder={searchPlaceholder} value={searchQuery} /></label>}
-            <Link className={styles.notificationButton} href="/notifications" aria-label="Notifications, 4 unread"><FiBell aria-hidden="true" /><span>4</span></Link>
+            <Link className={styles.notificationButton} href="/notifications" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}><FiBell aria-hidden="true" />{unreadCount ? <span>{badgeText(unreadCount)}</span> : null}</Link>
             <span aria-label={user?.fullName} className={styles.topAvatar}>{initials}</span>
           </div>
         </header>
