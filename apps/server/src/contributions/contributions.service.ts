@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { BusinessesService } from "../businesses/businesses.service.js";
 import {
@@ -25,6 +25,8 @@ import {
 import { findAuthorizedGroup } from "../groups/authorized-group.js";
 import { syncDues } from "./dues-sync.js";
 import { CreateContributionPlanDto } from "./dto/create-plan.dto.js";
+import { UpdateContributionPlanDto } from "./dto/update-plan.dto.js";
+import { todayInLagos } from "./next-due-date.js";
 import { RecordContributionDto } from "./dto/record-contribution.dto.js";
 
 /** Relations loaded for a single contribution record. */
@@ -64,6 +66,40 @@ export class ContributionsService {
       return created!;
     });
     return { ...omit(plan, planColumns), group };
+  }
+
+  /**
+   * Changes a plan's amount or grace period. A new amount applies to dues not
+   * yet due (and unpaid); dues already due keep the amount members agreed to.
+   */
+  async updatePlan(userId: string, planId: string, dto: UpdateContributionPlanDto) {
+    const plan = await this.db.query.contributionPlans.findFirst({ where: eq(contributionPlans.id, planId) });
+    if (!plan) throw new NotFoundException({ code: "PLAN_NOT_FOUND", message: "Contribution plan not found." });
+    const group = await this.authorizedGroup(userId, plan.groupId, ["owner", "admin", "staff"]);
+    const updated = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(contributionPlans)
+        .set({
+          ...(dto.amountKobo !== undefined && { amountKobo: dto.amountKobo.toString() }),
+          ...(dto.gracePeriodDays !== undefined && { gracePeriodDays: dto.gracePeriodDays }),
+        })
+        .where(eq(contributionPlans.id, planId))
+        .returning();
+      if (dto.amountKobo !== undefined) {
+        await tx
+          .update(contributionDues)
+          .set({ expectedAmountKobo: dto.amountKobo.toString() })
+          .where(and(
+            eq(contributionDues.planId, planId),
+            eq(contributionDues.status, "pending"),
+            gt(contributionDues.dueDate, todayInLagos()),
+          ));
+      }
+      // Re-applies the grace period to unpaid dues.
+      await syncDues(tx, [plan.groupId]);
+      return row!;
+    });
+    return { ...omit(updated, planColumns), group };
   }
 
   async listPlans(userId: string, groupId: string) {

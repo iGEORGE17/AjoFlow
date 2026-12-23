@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, Get, Headers, Post, UseGuards, Version } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Headers, Patch, Post, UseGuards, Version } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { CurrentUser } from "../common/current-user.decorator.js";
 import { IdParam, OptionalIdQuery } from "../common/uuid.js";
 import type { AuthenticatedUser } from "../common/current-user.decorator.js";
 import { CreateContributionPlanDto } from "./dto/create-plan.dto.js";
+import { UpdateContributionPlanDto } from "./dto/update-plan.dto.js";
 import { RecordContributionDto } from "./dto/record-contribution.dto.js";
 import { ReverseContributionDto } from "./dto/reverse-contribution.dto.js";
 import { ContributionsService } from "./contributions.service.js";
@@ -21,6 +22,16 @@ export class ContributionsController {
     @Body() dto: CreateContributionPlanDto,
   ) {
     return this.contributions.createPlan(user.userId, id, dto);
+  }
+
+  @Patch("contribution-plans/:id")
+  @Version("1")
+  updatePlan(
+    @CurrentUser() user: AuthenticatedUser,
+    @IdParam() id: string,
+    @Body() dto: UpdateContributionPlanDto,
+  ) {
+    return this.contributions.updatePlan(user.userId, id, dto);
   }
 
   @Get("groups/:id/contribution-plans")

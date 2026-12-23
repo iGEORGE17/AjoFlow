@@ -1,5 +1,5 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { and, asc, desc, eq, gt, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { BusinessesService } from "../businesses/businesses.service.js";
 import { syncDues } from "../contributions/dues-sync.js";
@@ -12,7 +12,7 @@ import {
   userColumns,
   userSummaryColumns,
 } from "../database/columns.js";
-import { type Database, InjectDb } from "../database/database.module.js";
+import { type Database, type DbExecutor, InjectDb } from "../database/database.module.js";
 import {
   businesses,
   contributionDues,
@@ -245,12 +245,62 @@ export class GroupsService {
   async update(userId: string, groupId: string, dto: UpdateGroupDto) {
     const group = await this.get(userId, groupId);
     await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin", "staff"]);
-    return this.applyUpdate(group, {
-      ...(dto.name !== undefined && { name: dto.name.trim() }),
-      ...(dto.description !== undefined && { description: dto.description }),
-      ...(dto.status !== undefined && { status: dto.status }),
-      ...(dto.startDate !== undefined && { startDate: dto.startDate }),
-      ...(dto.endDate !== undefined && { endDate: dto.endDate }),
+    const status = dto.status ?? group.status;
+    // Archiving, and bringing a circle back from the archive, is for owners
+    // and admins, as with POST /groups/:id/archive.
+    if (status !== group.status && (status === "archived" || group.status === "archived")) {
+      await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin"]);
+    }
+    if (dto.maxMembers !== undefined) {
+      const activeMembers = await this.db.$count(
+        groupMembers,
+        and(eq(groupMembers.groupId, groupId), eq(groupMembers.status, "active")),
+      );
+      if (dto.maxMembers < activeMembers) {
+        throw new BadRequestException({
+          code: "MAX_MEMBERS_TOO_LOW",
+          message: `This circle already has ${activeMembers} members. Remove members before lowering the limit.`,
+        });
+      }
+    }
+    const startDate = dto.startDate ?? group.startDate;
+    const endDate = dto.endDate ?? group.endDate;
+    if (startDate && endDate && endDate.slice(0, 10) < startDate.slice(0, 10)) {
+      throw new BadRequestException({ code: "INVALID_DATES", message: "The end date can't be before the start date." });
+    }
+
+    const today = todayInLagos();
+    return this.db.transaction(async (tx) => {
+      if (group.status === "active" && status !== "active") {
+        // Record what is owed up to now, then let go of dues not yet due:
+        // members owe nothing for periods while the circle isn't running.
+        await syncDues(tx, [group.id]);
+        await tx
+          .update(contributionDues)
+          .set({ status: "waived" })
+          .where(and(eq(contributionDues.groupId, group.id), eq(contributionDues.status, "pending"), gt(contributionDues.dueDate, today)));
+      }
+      const updated = await this.applyUpdate(group, {
+        ...(dto.name !== undefined && { name: dto.name.trim() }),
+        ...(dto.description !== undefined && { description: dto.description.trim() || null }),
+        ...(dto.maxMembers !== undefined && { maxMembers: dto.maxMembers }),
+        ...(dto.paymentMethod !== undefined && { paymentMethod: dto.paymentMethod }),
+        ...(dto.status !== undefined && { status: dto.status }),
+        ...(dto.startDate !== undefined && { startDate: dto.startDate }),
+        ...(dto.endDate !== undefined && { endDate: dto.endDate }),
+      }, tx);
+      if (group.status !== "active" && group.status !== "draft" && status === "active") {
+        // Reopening: the periods the circle was paused for are waived, and
+        // dues start again from today. A draft opening for the first time
+        // follows its plan's start date instead.
+        // Dues let go when it paused that haven't fallen due yet are owed again.
+        await tx
+          .update(contributionDues)
+          .set({ status: "pending" })
+          .where(and(eq(contributionDues.groupId, group.id), eq(contributionDues.status, "waived"), gte(contributionDues.dueDate, today)));
+        await syncDues(tx, [group.id], { waiveBefore: today });
+      }
+      return updated;
     });
   }
 
@@ -308,13 +358,41 @@ export class GroupsService {
   async endMembership(userId: string, groupId: string, memberId: string) {
     const group = await this.get(userId, groupId);
     await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin", "staff"]);
-    const [membership] = await this.db
-      .update(groupMembers)
-      .set({ status: "removed" })
-      .where(and(eq(groupMembers.id, memberId), eq(groupMembers.groupId, groupId)))
-      .returning();
-    if (!membership) throw new NotFoundException({ code: "MEMBERSHIP_NOT_FOUND", message: "Group membership not found." });
-    return omit(membership, groupMemberColumns);
+    const today = todayInLagos();
+    return this.db.transaction(async (tx) => {
+      const [membership] = await tx
+        .update(groupMembers)
+        .set({ status: "removed" })
+        .where(and(eq(groupMembers.id, memberId), eq(groupMembers.groupId, groupId)))
+        .returning();
+      if (!membership) throw new NotFoundException({ code: "MEMBERSHIP_NOT_FOUND", message: "Group membership not found." });
+      // What they already owe stays owed. Dues not yet due, and payouts they
+      // haven't received, end with their membership.
+      const cancelledDues = await tx
+        .update(contributionDues)
+        .set({ status: "cancelled" })
+        .where(and(
+          eq(contributionDues.groupId, groupId),
+          eq(contributionDues.memberId, membership.userId),
+          eq(contributionDues.status, "pending"),
+          gt(contributionDues.dueDate, today),
+        ))
+        .returning({ id: contributionDues.id });
+      const cancelledPayouts = await tx
+        .update(payoutSchedules)
+        .set({ status: "cancelled" })
+        .where(and(
+          eq(payoutSchedules.groupId, groupId),
+          eq(payoutSchedules.memberId, membership.userId),
+          inArray(payoutSchedules.status, ["scheduled", "due", "delayed"]),
+        ))
+        .returning({ id: payoutSchedules.id });
+      return {
+        ...omit(membership, groupMemberColumns),
+        cancelledDues: cancelledDues.length,
+        cancelledPayouts: cancelledPayouts.length,
+      };
+    });
   }
 
   async summary(userId: string, groupId: string) {
@@ -376,8 +454,9 @@ export class GroupsService {
   private async applyUpdate<G extends Awaited<ReturnType<GroupsService["get"]>>>(
     group: G,
     changes: Partial<typeof groups.$inferInsert>,
+    executor: DbExecutor = this.db,
   ) {
-    const [updated] = await this.db
+    const [updated] = await executor
       .update(groups)
       .set(changes)
       .where(eq(groups.id, group.id))

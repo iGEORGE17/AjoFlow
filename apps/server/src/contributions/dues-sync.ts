@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, lt, max } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, max } from "drizzle-orm";
 import type { DbExecutor } from "../database/database.module.js";
 import { contributionDues, contributionPlans, groupMembers, groups } from "../database/schema.js";
 import { addDays, nextDueDate, planPeriods, todayInLagos } from "./next-due-date.js";
@@ -22,7 +22,15 @@ const INSERT_BATCH = 500;
 export async function syncDues(
   db: DbExecutor,
   groupIds: string[],
-  options: { memberId?: string; today?: string } = {},
+  options: {
+    memberId?: string;
+    today?: string;
+    /**
+     * Dues falling before this date are created already waived: used when a
+     * paused circle reopens, so its members don't owe for the paused periods.
+     */
+    waiveBefore?: string;
+  } = {},
 ): Promise<void> {
   const ids = [...new Set(groupIds)];
   if (ids.length === 0) return;
@@ -108,7 +116,9 @@ export async function syncDues(
           periodStart: period.periodStart,
           dueDate: period.dueDate,
           expectedAmountKobo: plan.amountKobo,
-          status: addDays(period.dueDate, plan.gracePeriodDays) < today ? "overdue" : "pending",
+          status: options.waiveBefore && period.dueDate < options.waiveBefore
+            ? "waived"
+            : addDays(period.dueDate, plan.gracePeriodDays) < today ? "overdue" : "pending",
         });
       }
     }
@@ -120,19 +130,19 @@ export async function syncDues(
       .onConflictDoNothing();
   }
 
-  // Unpaid dues past their grace period are overdue. Part-paid dues keep
-  // their status, which says more.
+  // Unpaid dues past their grace period are overdue, and ones back inside it
+  // (after the grace period was lengthened) are pending again. Part-paid dues
+  // keep their status, which says more.
   for (const plan of plans) {
+    const graceEnds = addDays(today, -plan.gracePeriodDays);
+    const member = options.memberId ? eq(contributionDues.memberId, options.memberId) : undefined;
     await db
       .update(contributionDues)
       .set({ status: "overdue" })
-      .where(
-        and(
-          eq(contributionDues.planId, plan.id),
-          eq(contributionDues.status, "pending"),
-          lt(contributionDues.dueDate, addDays(today, -plan.gracePeriodDays)),
-          options.memberId ? eq(contributionDues.memberId, options.memberId) : undefined,
-        ),
-      );
+      .where(and(eq(contributionDues.planId, plan.id), eq(contributionDues.status, "pending"), lt(contributionDues.dueDate, graceEnds), member));
+    await db
+      .update(contributionDues)
+      .set({ status: "pending" })
+      .where(and(eq(contributionDues.planId, plan.id), eq(contributionDues.status, "overdue"), gte(contributionDues.dueDate, graceEnds), member));
   }
 }
