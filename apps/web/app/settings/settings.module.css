@@ -77,3 +77,35 @@
 
 @media (max-width: 980px) { .settingsGrid { grid-template-columns: minmax(0, 1fr); } .settingsAside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .settingsAside > .settingsCard:nth-child(2) { grid-row: span 2; } }
 @media (max-width: 620px) { .settingsAside { display: flex; } .settingsCard { padding: 15px; } .formGrid { grid-template-columns: 1fr; } .fieldWide { grid-column: auto; } .formActions { grid-column: auto; justify-content: stretch; } .formActions button { width: 100%; } .cardHeader { align-items: flex-start; } .planLabel { font-size: 8px; } .dialogActions { flex-direction: column-reverse; } .dialogActions button { width: 100%; } }
+
+.fieldset { display: contents; margin: 0; padding: 0; border: 0; }
+.fieldset:disabled input,.fieldset:disabled select { color: #6f7b74; background: #f7f9f7; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.muted { margin: 10px 0 0; color: #7b8780; font-size: 10px; line-height: 1.5; }
+.formError { margin: 0; color: #a83232; font-size: 11px; }
+.emptyNote { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.emptyNote p { color: #66736b; font-size: 11px; }
+.businessPicker { margin-left: auto; }
+.businessPicker select { height: 32px; padding: 0 30px 0 9px; border: 1px solid #dfe7e1; border-radius: 7px; color: #25322b; background: #fff; font: inherit; font-size: 10px; }
+.businessPicker .selectWrap > svg { top: 9px; }
+.subheading { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; padding-top: 12px; border-top: 1px solid #eef1ee; }
+.subheading strong { color: #2e3a33; font-size: 11px; font-weight: 650; }
+.subheading small { color: #87928b; font-size: 9px; }
+.staffList { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.staffSuspended { opacity: .7; }
+.roleTag { padding: 4px 8px; border-radius: 999px; color: #4c6656; background: #f0f6f1; font-size: 9px; font-weight: 650; }
+.roleSelect select { height: 30px; padding: 0 28px 0 9px; border: 1px solid #dfe7e1; border-radius: 7px; color: #25322b; background: #fff; font: inherit; font-size: 10px; }
+.roleSelect > svg { top: 8px !important; }
+.suspendedStatus { color: #9a6e26; font-size: 9px; font-weight: 600; }
+.linkButton { padding: 4px 0; border: 0; color: #1e5142; background: transparent; cursor: pointer; font: inherit; font-size: 10px; font-weight: 650; }
+.linkButton:hover:not(:disabled) { text-decoration: underline; }
+.addStaff { display: grid; grid-template-columns: minmax(0, 1fr) 130px auto; align-items: end; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #eef1ee; }
+.addStaff + .formError { margin-top: 8px; }
+.roleHint { grid-column: 1 / -1; color: #87928b; font-size: 9px; }
+.dangerButtonSolid { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; padding: 0 12px; border: 1px solid #a3433d; border-radius: 7px; color: #fff; background: #a3433d; cursor: pointer; font: inherit; font-size: 11px; font-weight: 650; }
+.dangerButtonSolid:hover:not(:disabled) { background: #8a3631; }
+.confirmDialog .field { margin-top: 14px; }
+.confirmDialog .formError { margin-top: 8px; }
+.primaryButton:disabled,.secondaryButton:disabled,.signOutButton:disabled,.dangerButtonSolid:disabled,.linkButton:disabled,.switch:disabled { cursor: default; opacity: .55; }
+.confirmDialog button:focus-visible,.confirmDialog input:focus-visible,.businessPicker select:focus-visible { outline: 3px solid rgb(30 81 66 / 28%); outline-offset: 2px; }
+@media (max-width: 620px) { .addStaff { grid-template-columns: 1fr; } .staffRow { flex-wrap: wrap; } .dialogActions { flex-direction: column-reverse; } .dialogActions button { width: 100%; } }

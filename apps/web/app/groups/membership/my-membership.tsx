@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { FiAlertCircle, FiArrowLeft, FiDownload, FiInfo } from "react-icons/fi";
+import { FiAlertCircle, FiArrowLeft, FiCopy, FiDownload, FiInfo } from "react-icons/fi";
 import WorkspaceShell from "../../workspace-shell";
 import { useAuth } from "../../auth-provider";
 import { apiGet, formatDate, hasFallenDue, koboToNaira, type ApiContribution, type ApiGroup, type ApiPayoutSchedule } from "../../../lib/workspace-data";
@@ -21,6 +21,11 @@ import styles from "./my-membership.module.css";
 type GroupDetail = ApiGroup & {
   inviteCode: string;
   createdBy: { fullName: string } | null;
+  business: ApiGroup["business"] & {
+    settlementBankName?: string | null;
+    settlementAccountNumber?: string | null;
+    settlementAccountName?: string | null;
+  };
 };
 
 type RowStatus = "Paid" | "Part paid" | "Pending" | "Upcoming" | "Overdue" | "Waived" | "Cancelled";
@@ -265,6 +270,21 @@ export default function MyMembership() {
                 ].filter(Boolean).join(" · ")}
               </p>
             </section>
+
+            {group.business.settlementAccountNumber && (
+              <section aria-labelledby="pay-to-title" className={styles.payTo}>
+                <div>
+                  <h2 id="pay-to-title">How to pay</h2>
+                  <p>Transfer your contribution to this account, then tell your organizer so they can record it.</p>
+                </div>
+                <dl>
+                  <div><dt>Bank</dt><dd>{group.business.settlementBankName || "—"}</dd></div>
+                  <div><dt>Account number</dt><dd className={styles.accountNumber}>{group.business.settlementAccountNumber}</dd></div>
+                  <div><dt>Account name</dt><dd>{group.business.settlementAccountName || group.business.name}</dd></div>
+                </dl>
+                <button className={styles.copyAccount} onClick={() => void navigator.clipboard?.writeText(group.business.settlementAccountNumber ?? "")} type="button"><FiCopy aria-hidden="true" />Copy number</button>
+              </section>
+            )}
 
             <section aria-label="Your membership summary" className={styles.metrics}>
               <article className={styles.card}>

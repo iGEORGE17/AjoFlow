@@ -28,7 +28,7 @@ export const canReverse = (role: BusinessRole | undefined) => role === "owner" |
 type ApiResult<T> = { success?: boolean; data?: T; error?: { message?: string } };
 
 /** Sends a write to the API and returns its data, or throws its error message. */
-export async function apiSend<T>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, headers?: Record<string, string>): Promise<T> {
+export async function apiSend<T>(path: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown, headers?: Record<string, string>): Promise<T> {
   const response = await apiFetch(`/api/v1/${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...headers },

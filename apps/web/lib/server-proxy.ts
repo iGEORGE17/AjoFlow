@@ -11,6 +11,14 @@ const HOP_BY_HOP_HEADERS = new Set([
 ]);
 const ACCESS_TOKEN_COOKIE = "ajoflow_access_token";
 const REFRESH_TOKEN_COOKIE = "ajoflow_refresh_token";
+/** Endpoints that need to know the current session (its refresh token). */
+const CURRENT_SESSION_ENDPOINTS = new Set([
+  "v1/auth/password",
+  "v1/auth/sessions",
+  "v1/auth/sessions/sign-out-others",
+  "v1/auth/deactivate",
+]);
+
 const AUTH_ENDPOINTS = new Set([
   "v1/auth/login",
   "v1/auth/register",
@@ -155,6 +163,18 @@ export async function proxyToServer(
   if ((endpoint === "v1/auth/logout" || endpoint === "v1/auth/refresh") && refreshToken) {
     headers.set("content-type", "application/json");
     body = JSON.stringify({ refreshToken });
+  } else if (CURRENT_SESSION_ENDPOINTS.has(endpoint) && refreshToken && request.method === "POST") {
+    // These act on "every session but this one", so the server needs to know
+    // which session this is. Merged into the JSON the browser sent.
+    let fields: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = body ? JSON.parse(new TextDecoder().decode(body as ArrayBuffer)) : {};
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) fields = parsed as Record<string, unknown>;
+    } catch {
+      // Not JSON: send only the session token, and let the server validate.
+    }
+    headers.set("content-type", "application/json");
+    body = JSON.stringify({ ...fields, refreshToken });
   }
 
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;

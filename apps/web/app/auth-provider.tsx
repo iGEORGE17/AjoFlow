@@ -26,6 +26,8 @@ type AuthContextValue = {
   state: AuthState;
   error: string | null;
   reloadUser: () => Promise<void>;
+  /** Replaces the signed-in user's details (after a profile change) without reloading the page. */
+  updateUser: (user: AuthenticatedUser) => void;
   logout: () => Promise<void>;
 };
 
@@ -179,9 +181,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     router.refresh();
   }, [router]);
 
+  const updateUser = useCallback((next: AuthenticatedUser) => {
+    setUser(next);
+    persistUser(next);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, state, error, reloadUser, logout }),
-    [user, state, error, reloadUser, logout],
+    () => ({ user, state, error, reloadUser, updateUser, logout }),
+    [user, state, error, reloadUser, updateUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
