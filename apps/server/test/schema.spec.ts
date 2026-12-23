@@ -10,7 +10,7 @@ const tables = (Object.values(schema) as unknown[]).filter((value): value is PgT
 
 describe("database schema", () => {
   it("defines the expected tables", () => {
-    assert.equal(tables.length, 15);
+    assert.equal(tables.length, 16);
   });
 
   // Supabase exposes `public` tables through its Data API with the public

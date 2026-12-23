@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
@@ -11,6 +11,7 @@ import { type Database, InjectDb } from "../database/database.module.js";
 import { businesses, businessMemberships, users } from "../database/schema.js";
 import { CreateBusinessDto } from "./dto/create-business.dto.js";
 import { InviteBusinessMemberDto } from "./dto/invite-member.dto.js";
+import type { InviteBusinessMemberByIdentifierDto, UpdateBusinessDto, UpdateBusinessMemberDto } from "./dto/update-business.dto.js";
 
 @Injectable()
 export class BusinessesService {
@@ -77,18 +78,23 @@ export class BusinessesService {
     return business;
   }
 
-  async update(userId: string, businessId: string, dto: Partial<CreateBusinessDto>) {
+  async update(userId: string, businessId: string, dto: UpdateBusinessDto) {
     await this.requireRole(userId, businessId, ["owner", "admin"]);
+    const text = (value: string | undefined) => (value === undefined ? undefined : value.trim() || null);
+    const changes = {
+      name: dto.name?.trim(),
+      businessType: dto.businessType?.trim() || undefined,
+      description: text(dto.description),
+      phone: text(dto.phone),
+      location: text(dto.location),
+      email: dto.email === undefined ? undefined : dto.email.trim().toLowerCase() || null,
+      settlementBankName: text(dto.settlementBankName),
+      settlementAccountNumber: text(dto.settlementAccountNumber),
+      settlementAccountName: text(dto.settlementAccountName),
+    };
     const [business] = await this.db
       .update(businesses)
-      .set({
-        ...(dto.name !== undefined && { name: dto.name.trim() }),
-        ...(dto.businessType !== undefined && { businessType: dto.businessType }),
-        ...(dto.description !== undefined && { description: dto.description }),
-        ...(dto.phone !== undefined && { phone: dto.phone }),
-        ...(dto.location !== undefined && { location: dto.location }),
-        ...(dto.email !== undefined && { email: dto.email }),
-      })
+      .set(Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)))
       .where(eq(businesses.id, businessId))
       .returning();
     if (!business) throw new NotFoundException({ code: "BUSINESS_NOT_FOUND", message: "Business not found." });
@@ -136,6 +142,66 @@ export class BusinessesService {
       })
       .returning();
     return { ...omit(membership!, businessMembershipColumns), business, user: member };
+  }
+
+  /**
+   * Adds a person to the business's staff by the email or phone they sign in
+   * with. Someone suspended earlier is reinstated with the new role.
+   */
+  async addStaff(userId: string, businessId: string, dto: InviteBusinessMemberByIdentifierDto) {
+    await this.requireRole(userId, businessId, ["owner", "admin"]);
+    const identifier = dto.identifier.trim();
+    const person = await this.db.query.users.findFirst({
+      columns: userColumns,
+      where: identifier.includes("@") ? eq(users.email, identifier.toLowerCase()) : eq(users.phone, identifier),
+    });
+    if (!person || person.status !== "active") {
+      throw new NotFoundException({
+        code: "USER_NOT_FOUND",
+        message: "No AjoFlow account uses that email or phone number. Ask them to sign up first, then add them.",
+      });
+    }
+    const existing = await this.db.query.businessMemberships.findFirst({
+      where: and(eq(businessMemberships.businessId, businessId), eq(businessMemberships.userId, person.id)),
+    });
+    if (existing?.status === "active") {
+      throw new ConflictException({ code: "ALREADY_STAFF", message: `${person.fullName} already has access to this business.` });
+    }
+    const [membership] = existing
+      ? await this.db
+          .update(businessMemberships)
+          .set({ role: dto.role, status: "active" })
+          .where(eq(businessMemberships.id, existing.id))
+          .returning()
+      : await this.db
+          .insert(businessMemberships)
+          .values({ id: randomUUID(), businessId, userId: person.id, role: dto.role, status: "active" })
+          .returning();
+    return { ...omit(membership!, businessMembershipColumns), user: person };
+  }
+
+  /** Changes a staff member's role or suspends their access. The owner can't be changed. */
+  async updateStaff(userId: string, businessId: string, membershipId: string, dto: UpdateBusinessMemberDto) {
+    const actor = await this.requireRole(userId, businessId, ["owner", "admin"]);
+    const target = await this.db.query.businessMemberships.findFirst({
+      where: and(eq(businessMemberships.id, membershipId), eq(businessMemberships.businessId, businessId)),
+    });
+    if (!target) throw new NotFoundException({ code: "MEMBERSHIP_NOT_FOUND", message: "Staff member not found." });
+    if (target.role === "owner") {
+      throw new ForbiddenException({ code: "OWNER_LOCKED", message: "The business owner’s access can’t be changed." });
+    }
+    if (target.id === actor.id) {
+      throw new ForbiddenException({ code: "CANNOT_CHANGE_SELF", message: "Ask another owner or admin to change your own access." });
+    }
+    const [membership] = await this.db
+      .update(businessMemberships)
+      .set({
+        ...(dto.role !== undefined && { role: dto.role }),
+        ...(dto.status !== undefined && { status: dto.status }),
+      })
+      .where(eq(businessMemberships.id, target.id))
+      .returning();
+    return omit(membership!, businessMembershipColumns);
   }
 
   async requireMembership(userId: string, businessId: string) {

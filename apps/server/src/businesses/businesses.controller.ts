@@ -6,6 +6,7 @@ import type { AuthenticatedUser } from "../common/current-user.decorator.js";
 import { BusinessesService } from "./businesses.service.js";
 import { CreateBusinessDto } from "./dto/create-business.dto.js";
 import { InviteBusinessMemberDto } from "./dto/invite-member.dto.js";
+import { InviteBusinessMemberByIdentifierDto, UpdateBusinessDto, UpdateBusinessMemberDto } from "./dto/update-business.dto.js";
 
 @Controller({ path: "businesses", version: "1" })
 @UseGuards(JwtAuthGuard)
@@ -32,7 +33,7 @@ export class BusinessesController {
 
   @Patch(":id")
   @Version("1")
-  update(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: Partial<CreateBusinessDto>) {
+  update(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: UpdateBusinessDto) {
     return this.businesses.update(user.userId, id, dto);
   }
 
@@ -46,5 +47,23 @@ export class BusinessesController {
   @Version("1")
   invite(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: InviteBusinessMemberDto) {
     return this.businesses.inviteMember(user.userId, id, dto);
+  }
+
+  /** Adds staff by the email or phone they sign in with. */
+  @Post(":id/staff")
+  @Version("1")
+  addStaff(@CurrentUser() user: AuthenticatedUser, @IdParam() id: string, @Body() dto: InviteBusinessMemberByIdentifierDto) {
+    return this.businesses.addStaff(user.userId, id, dto);
+  }
+
+  @Patch(":id/members/:membershipId")
+  @Version("1")
+  updateStaff(
+    @CurrentUser() user: AuthenticatedUser,
+    @IdParam() id: string,
+    @IdParam("membershipId") membershipId: string,
+    @Body() dto: UpdateBusinessMemberDto,
+  ) {
+    return this.businesses.updateStaff(user.userId, id, membershipId, dto);
   }
 }

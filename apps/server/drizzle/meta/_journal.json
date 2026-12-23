@@ -29,6 +29,13 @@
       "when": 1797968948646,
       "tag": "0003_notification_read_state",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798027276495,
+      "tag": "0004_settings",
+      "breakpoints": true
     }
   ]
 }

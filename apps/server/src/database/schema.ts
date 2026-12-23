@@ -61,6 +61,8 @@ export const refreshTokens = pgTable("refresh_tokens", {
   tokenHash: varchar({ length: 64 }).notNull().unique(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
   revokedAt: timestamp({ withTimezone: true }),
+  /** The browser or app that holds the session, shown on the Settings page. */
+  userAgent: varchar({ length: 300 }),
   createdAt: createdAt(),
 }).enableRLS();
 
@@ -76,6 +78,10 @@ export const businesses = pgTable("businesses", {
   phone: varchar({ length: 32 }),
   location: varchar({ length: 160 }),
   email: varchar({ length: 254 }),
+  // Where members pay contributions; shown to them on My Membership.
+  settlementBankName: varchar({ length: 80 }),
+  settlementAccountNumber: varchar({ length: 20 }),
+  settlementAccountName: varchar({ length: 160 }),
   status: varchar({ length: 16, enum: ["active", "inactive"] })
     .notNull()
     .default("active"),
@@ -344,6 +350,18 @@ export const notificationReads = pgTable(
   },
   (t) => [uniqueIndex().on(t.userId, t.notificationKey)],
 ).enableRLS();
+
+/**
+ * Notification categories a user has turned off ("payments", "dues",
+ * "payouts", "members"). Muted categories are left out of their feed.
+ */
+export const notificationPreferences = pgTable("notification_preferences", {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  muted: jsonb().$type<string[]>().notNull().default([]),
+  updatedAt: updatedAt(),
+}).enableRLS();
 
 // Relations power `db.query.*.findFirst/findMany({ with: ... })`. They don't
 // change the database schema.

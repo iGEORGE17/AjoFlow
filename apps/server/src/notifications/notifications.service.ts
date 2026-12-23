@@ -13,6 +13,7 @@ import {
   groups,
   ledgerEntries,
   notificationCursors,
+  notificationPreferences,
   notificationReads,
   payoutRecords,
   payoutSchedules,
@@ -63,6 +64,18 @@ const PAYOUT_SOON_DAYS = 3;
 const UNPAID = ["pending", "partially_paid", "overdue"] as const;
 const UNPAID_PAYOUT = ["scheduled", "due", "delayed"] as const;
 
+/** Categories a user can turn off, and the kinds of notification in each. */
+export const NOTIFICATION_TOPICS = {
+  payments: ["payment", "reversal"],
+  dues: ["overdue", "overdue-circle", "due-soon"],
+  payouts: ["payout", "payout-soon", "payout-late"],
+  members: ["joined"],
+} as const;
+export type NotificationTopic = keyof typeof NOTIFICATION_TOPICS;
+const topicOfKind = new Map<string, NotificationTopic>(
+  Object.entries(NOTIFICATION_TOPICS).flatMap(([topic, kinds]) => kinds.map((kind) => [kind, topic as NotificationTopic])),
+);
+
 /** Keys are the event kind and record ids or dates, e.g. `payment:<uuid>`. */
 export const NOTIFICATION_KEY_PATTERN = /^[a-z-]{3,24}(:[0-9A-Za-z-]{1,40}){1,2}$/;
 
@@ -94,9 +107,15 @@ export class NotificationsService {
 
   async list(userId: string): Promise<{ items: NotificationItem[]; unreadCount: number }> {
     const now = new Date();
-    const [drafts, readState] = await Promise.all([this.drafts(userId, now), this.readState(userId)]);
+    const [drafts, readState, { muted }] = await Promise.all([
+      this.drafts(userId, now),
+      this.readState(userId),
+      this.preferences(userId),
+    ]);
+    const mutedTopics = new Set<string>(muted);
     const items = drafts
       .filter((draft) => draft.occurredAt <= now)
+      .filter((draft) => !mutedTopics.has(topicOfKind.get(draft.key.split(":")[0]!) ?? ""))
       .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
       .slice(0, LIMIT)
       .map(({ occurredAt, ...draft }) => ({
@@ -110,6 +129,22 @@ export class NotificationsService {
   async unreadCount(userId: string): Promise<{ unreadCount: number }> {
     const { unreadCount } = await this.list(userId);
     return { unreadCount };
+  }
+
+  async preferences(userId: string): Promise<{ muted: NotificationTopic[] }> {
+    const row = await this.db.query.notificationPreferences.findFirst({
+      where: eq(notificationPreferences.userId, userId),
+    });
+    return { muted: (row?.muted ?? []).filter((topic): topic is NotificationTopic => topic in NOTIFICATION_TOPICS) };
+  }
+
+  async setPreferences(userId: string, muted: NotificationTopic[]): Promise<{ muted: NotificationTopic[] }> {
+    const unique = [...new Set(muted)];
+    await this.db
+      .insert(notificationPreferences)
+      .values({ userId, muted: unique })
+      .onConflictDoUpdate({ target: notificationPreferences.userId, set: { muted: unique, updatedAt: new Date() } });
+    return { muted: unique };
   }
 
   async markRead(userId: string, keys: string[]): Promise<{ unreadCount: number }> {
