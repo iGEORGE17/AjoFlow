@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { and, desc, eq, gte, inArray, lte, ne, or, type SQL } from "drizzle-orm";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
+import { syncDues } from "../contributions/dues-sync.js";
 import { todayInLagos } from "../contributions/next-due-date.js";
 import { type Database, InjectDb } from "../database/database.module.js";
 import {
@@ -171,6 +172,14 @@ export class NotificationsService {
       : [];
     const managedIds = managedRows.map((row) => row.id);
     const managed = new Set(managedIds);
+
+    // Bring dues up to date first, so reminders and overdue alerts include
+    // periods that have just come round.
+    const memberRows = await this.db
+      .select({ groupId: groupMembers.groupId })
+      .from(groupMembers)
+      .where(and(eq(groupMembers.userId, userId), eq(groupMembers.status, "active")));
+    await syncDues(this.db, [...managedIds, ...memberRows.map((row) => row.groupId)]);
 
     /** Rows in a managed circle, or about the user in any circle. */
     const visible = (groupColumn: PgColumn, memberColumn: PgColumn): SQL =>

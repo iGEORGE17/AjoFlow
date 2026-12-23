@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { and, asc, desc, eq, inArray, notInArray, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { BusinessesService } from "../businesses/businesses.service.js";
 import {
@@ -69,7 +69,7 @@ export class PayoutsService {
         eq(payoutSchedules.groupId, groupId),
         hasBusinessAccess ? undefined : eq(payoutSchedules.memberId, userId),
       ),
-      with: { member: { columns: userSummaryColumns } },
+      with: { member: { columns: userSummaryColumns }, group: { columns: { id: true, name: true } } },
       orderBy: [asc(payoutSchedules.payoutPosition), asc(payoutSchedules.scheduledDate)],
     });
   }
@@ -119,6 +119,20 @@ export class PayoutsService {
     }
 
     return this.db.transaction(async (tx) => {
+      // Claim the payout first: only one request can mark it paid, so it is
+      // never paid twice, even when two people record it at once.
+      const [claimed] = await tx
+        .update(payoutSchedules)
+        .set({ status: "paid" })
+        .where(and(eq(payoutSchedules.id, schedule.id), notInArray(payoutSchedules.status, ["paid", "cancelled"])))
+        .returning({ id: payoutSchedules.id });
+      if (!claimed) {
+        throw new ConflictException(
+          schedule.status === "cancelled"
+            ? { code: "PAYOUT_CANCELLED", message: "This payout was cancelled, so it can't be recorded." }
+            : { code: "PAYOUT_ALREADY_RECORDED", message: "This payout has already been recorded." },
+        );
+      }
       const [record] = await tx
         .insert(payoutRecords)
         .values({
@@ -147,10 +161,6 @@ export class PayoutsService {
         reversalOfId: null,
         createdById: recorder.id,
       });
-      await tx
-        .update(payoutSchedules)
-        .set({ status: "paid" })
-        .where(eq(payoutSchedules.id, schedule.id));
       await tx.insert(idempotencyKeys).values({
         id: randomUUID(),
         scope,

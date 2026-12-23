@@ -1,7 +1,8 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { BusinessesService } from "../businesses/businesses.service.js";
+import { syncDues } from "../contributions/dues-sync.js";
 import { nextDueDate, todayInLagos } from "../contributions/next-due-date.js";
 import {
   businessColumns,
@@ -214,21 +215,8 @@ export class GroupsService {
           .values({ id: randomUUID(), groupId: group.id, userId, role: "member", status: "active" })
           .returning();
 
-      const plans = await tx.query.contributionPlans.findMany({
-        where: and(eq(contributionPlans.groupId, group.id), eq(contributionPlans.status, "active")),
-      });
-      for (const plan of plans) {
-        await tx.insert(contributionDues).values({
-          id: randomUUID(),
-          groupId: group.id,
-          planId: plan.id,
-          memberId: userId,
-          periodStart: plan.startDate,
-          dueDate: this.calculateDueDate(plan.startDate, plan.dueDay),
-          expectedAmountKobo: plan.amountKobo,
-          status: "pending",
-        }).onConflictDoNothing();
-      }
+      // The new member owes from today: no dues from before they joined.
+      await syncDues(tx, [group.id], { memberId: userId });
 
       return { membershipId: membership!.id, memberNumber: activeMemberCount + 1, alreadyMember: false, group: { id: group.id, name: group.name, inviteCode: group.inviteCode } };
     });
@@ -300,6 +288,7 @@ export class GroupsService {
         .set({ status: "active", role: dto.role ?? "member" })
         .where(eq(groupMembers.id, existing.id))
         .returning();
+      await syncDues(this.db, [groupId], { memberId: dto.userId });
       return omit(reactivated!, groupMemberColumns);
     }
     const [membership] = await this.db
@@ -312,6 +301,7 @@ export class GroupsService {
         status: "active",
       })
       .returning();
+    await syncDues(this.db, [groupId], { memberId: member.id });
     return { ...omit(membership!, groupMemberColumns), group, user: member };
   }
 
@@ -329,6 +319,7 @@ export class GroupsService {
 
   async summary(userId: string, groupId: string) {
     const group = await this.get(userId, groupId);
+    await syncDues(this.db, [groupId]);
     const [activeMembers, [dueResult], [recordResult], upcomingPayouts] = await Promise.all([
       this.db.$count(
         groupMembers,
@@ -337,7 +328,8 @@ export class GroupsService {
       this.db
         .select({ sum: sql<string>`coalesce(sum(${contributionDues.expectedAmountKobo}), 0)` })
         .from(contributionDues)
-        .where(eq(contributionDues.groupId, groupId)),
+        // Dues are created a few days ahead; only those already due count.
+        .where(and(eq(contributionDues.groupId, groupId), lte(contributionDues.dueDate, todayInLagos()))),
       this.db
         .select({ sum: sql<string>`coalesce(sum(${contributionRecords.amountKobo}), 0)` })
         .from(contributionRecords)
@@ -378,12 +370,6 @@ export class GroupsService {
       ),
     });
     return membership !== undefined;
-  }
-
-  private calculateDueDate(periodStart: string, dueDay: number): string {
-    const date = new Date(`${periodStart}T00:00:00Z`);
-    date.setUTCDate(Math.min(dueDay, 28));
-    return date.toISOString().slice(0, 10);
   }
 
   /** Updates a group and returns it with the relations it was loaded with. */

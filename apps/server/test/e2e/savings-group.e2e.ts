@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { registerUser, startTestApp, type TestApp, type TestUser } from "./harness.js";
+import { todayInLagos } from "../../src/contributions/next-due-date.js";
 
 // One savings group's lifecycle: setup, dues, contributions, reversal, payouts.
 // Steps share state and run in order.
@@ -153,7 +154,8 @@ describe("savings group lifecycle", () => {
     it("creates a plan with a due for each active member", async () => {
       const plan = await app.api("POST", `/groups/${groupId}/contribution-plans`, {
         token: owner.token,
-        body: { amountKobo: 500000, frequency: "monthly", startDate: "2026-01-01", dueDay: 31 },
+        // A one-off contribution due today: exactly one due, already due.
+        body: { amountKobo: 500000, frequency: "custom", startDate: todayInLagos(), dueDay: 1 },
       });
       assert.equal(plan.status, 201);
       assert.equal(plan.data.amountKobo, "500000");
@@ -161,7 +163,7 @@ describe("savings group lifecycle", () => {
       const dues = await app.api("GET", `/groups/${groupId}/dues`, { token: owner.token });
       assert.equal(dues.data.length, 1);
       assert.equal(dues.data[0].member.id, member.id);
-      assert.equal(dues.data[0].dueDate, "2026-01-28"); // due day is capped at 28
+      assert.equal(dues.data[0].dueDate, todayInLagos());
       assert.equal(dues.data[0].expectedAmountKobo, "500000");
       assert.equal(dues.data[0].status, "pending");
       dueId = dues.data[0].id;
@@ -291,14 +293,37 @@ describe("savings group lifecycle", () => {
       );
     });
 
+    it("refuses to pay out the same slot twice, even at the same moment", async () => {
+      const again = (key: string) =>
+        app.api("POST", `/payout-schedules/${scheduleId}/record`, {
+          token: owner.token,
+          body: { amountKobo: 900000, paymentDate: "2026-02-02", paymentMethod: "cash" },
+          headers: { "idempotency-key": key },
+        });
+      const responses = await Promise.all([again("payout-2"), again("payout-3")]);
+      assert.deepEqual(responses.map((response) => response.status), [409, 409]);
+      assert.equal(responses[0]!.error?.code, "PAYOUT_ALREADY_RECORDED");
+
+      const schedules = await app.api("GET", `/groups/${groupId}/payout-schedules`, { token: owner.token });
+      const second = schedules.data.find((schedule: { payoutPosition: number }) => schedule.payoutPosition === 2);
+      const both = await Promise.all(["race-a", "race-b"].map((key) =>
+        app.api("POST", `/payout-schedules/${second.id}/record`, {
+          token: owner.token,
+          body: { amountKobo: 900000, paymentDate: "2026-03-01", paymentMethod: "cash" },
+          headers: { "idempotency-key": key },
+        }),
+      ));
+      assert.deepEqual(both.map((response) => response.status).sort(), [201, 409]);
+    });
+
     it("lists payout records and summarizes payouts", async () => {
       const records = await app.api("GET", `/payout-records?groupId=${groupId}`, { token: member.token });
-      assert.equal(records.data.length, 1);
-      assert.equal(records.data[0].schedule.member.id, member.id);
+      assert.equal(records.data.length, 2);
+      assert.ok(records.data.every((record: { schedule: { member: { id: string } } }) => record.schedule.member.id === member.id));
 
       const summary = await app.api("GET", `/groups/${groupId}/payout-summary`, { token: owner.token });
       assert.equal(summary.data.scheduledPayouts, 2);
-      assert.equal(summary.data.paidPayoutRecords, 1);
+      assert.equal(summary.data.paidPayoutRecords, 2);
     });
   });
 

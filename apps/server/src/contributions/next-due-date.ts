@@ -64,3 +64,60 @@ export function nextDueDate(plan: PlanSchedule, today: string): string | null {
 
   return start >= toUtc(today) ? plan.startDate.slice(0, 10) : null;
 }
+
+export interface PlanPeriod {
+  /** Identifies the period (unique per plan and member). */
+  periodStart: string;
+  dueDate: string;
+}
+
+/**
+ * The plan's periods whose due date is on or before `until`, in order. Due
+ * dates follow the same rules as `nextDueDate`:
+ *
+ * - daily, weekly, biweekly: the start date, then every 1, 7 or 14 days. A
+ *   period starts on its due date.
+ * - monthly: `dueDay` of each month, from the first one on or after the start.
+ *   The first period starts on the start date, later ones on the 1st of their
+ *   due month.
+ * - custom: one period, due on the start date.
+ */
+export function planPeriods(plan: PlanSchedule, until: string, limit = 1000): PlanPeriod[] {
+  const periods: PlanPeriod[] = [];
+  const start = toUtc(plan.startDate);
+  const last = toUtc(until);
+
+  const step = STEP_DAYS[plan.frequency];
+  if (step !== undefined) {
+    for (let time = start; time <= last && periods.length < limit; time += step * DAY_MS) {
+      periods.push({ periodStart: toDate(time), dueDate: toDate(time) });
+    }
+    return periods;
+  }
+
+  if (plan.frequency === "monthly") {
+    const startDate = new Date(start);
+    let year = startDate.getUTCFullYear();
+    let month = startDate.getUTCMonth();
+    if (monthlyDueDate(year, month, plan.dueDay) < start) month += 1;
+    while (periods.length < limit) {
+      const due = monthlyDueDate(year, month, plan.dueDay);
+      if (due > last) break;
+      const firstOfMonth = new Date(due);
+      firstOfMonth.setUTCDate(1);
+      periods.push({
+        periodStart: periods.length === 0 ? plan.startDate.slice(0, 10) : toDate(firstOfMonth.getTime()),
+        dueDate: toDate(due),
+      });
+      month += 1;
+    }
+    return periods;
+  }
+
+  return start <= last ? [{ periodStart: plan.startDate.slice(0, 10), dueDate: plan.startDate.slice(0, 10) }] : [];
+}
+
+/** The calendar date `days` after (or before) `date`. */
+export function addDays(date: string, days: number): string {
+  return toDate(toUtc(date) + days * DAY_MS);
+}

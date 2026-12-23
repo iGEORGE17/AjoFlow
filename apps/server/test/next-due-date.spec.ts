@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { nextDueDate, type PlanSchedule, todayInLagos } from "../src/contributions/next-due-date.js";
+import { nextDueDate, planPeriods, type PlanSchedule, todayInLagos } from "../src/contributions/next-due-date.js";
 
 const plan = (frequency: PlanSchedule["frequency"], startDate: string, dueDay = 1): PlanSchedule => ({
   frequency,
@@ -55,5 +55,41 @@ describe("todayInLagos", () => {
   it("uses Nigerian time, which is an hour ahead of UTC", () => {
     assert.equal(todayInLagos(new Date("2026-12-18T22:59:00Z")), "2026-12-18");
     assert.equal(todayInLagos(new Date("2026-12-18T23:00:00Z")), "2026-12-19");
+  });
+});
+
+describe("planPeriods", () => {
+  it("lists monthly periods on the due day, moved back in short months", () => {
+    assert.deepEqual(planPeriods(plan("monthly", "2026-12-15", 31), "2027-03-31"), [
+      { periodStart: "2026-12-15", dueDate: "2026-12-31" },
+      { periodStart: "2027-01-01", dueDate: "2027-01-31" },
+      { periodStart: "2027-02-01", dueDate: "2027-02-28" },
+      { periodStart: "2027-03-01", dueDate: "2027-03-31" },
+    ]);
+  });
+
+  it("starts monthly plans at the first due day on or after the start", () => {
+    assert.deepEqual(planPeriods(plan("monthly", "2026-12-20", 5), "2027-02-04"), [
+      { periodStart: "2026-12-20", dueDate: "2027-01-05" },
+    ]);
+  });
+
+  it("agrees with nextDueDate", () => {
+    const monthly = plan("monthly", "2026-07-01", 5);
+    const periods = planPeriods(monthly, "2027-01-31");
+    assert.equal(periods.find((period) => period.dueDate >= "2026-12-18")?.dueDate, nextDueDate(monthly, "2026-12-18"));
+    const weekly = plan("weekly", "2026-12-01");
+    assert.equal(planPeriods(weekly, "2026-12-31").find((period) => period.dueDate >= "2026-12-18")?.dueDate, nextDueDate(weekly, "2026-12-18"));
+  });
+
+  it("steps daily, weekly and biweekly plans by their cycle", () => {
+    assert.deepEqual(planPeriods(plan("weekly", "2026-12-01"), "2026-12-15").map((period) => period.dueDate), ["2026-12-01", "2026-12-08", "2026-12-15"]);
+    assert.deepEqual(planPeriods(plan("biweekly", "2026-12-01"), "2026-12-28").map((period) => period.periodStart), ["2026-12-01", "2026-12-15"]);
+    assert.equal(planPeriods(plan("daily", "2026-12-01"), "2026-12-10").length, 10);
+  });
+
+  it("gives custom plans one period, and nothing before the start", () => {
+    assert.deepEqual(planPeriods(plan("custom", "2026-12-10"), "2027-06-01"), [{ periodStart: "2026-12-10", dueDate: "2026-12-10" }]);
+    assert.deepEqual(planPeriods(plan("weekly", "2027-01-10"), "2026-12-18"), []);
   });
 });

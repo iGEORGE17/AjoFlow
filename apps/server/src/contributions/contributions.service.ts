@@ -23,6 +23,7 @@ import {
   users,
 } from "../database/schema.js";
 import { findAuthorizedGroup } from "../groups/authorized-group.js";
+import { syncDues } from "./dues-sync.js";
 import { CreateContributionPlanDto } from "./dto/create-plan.dto.js";
 import { RecordContributionDto } from "./dto/record-contribution.dto.js";
 
@@ -58,7 +59,8 @@ export class ContributionsService {
           status: "active",
         })
         .returning();
-      await this.createInitialDues(tx, created!);
+      // Everyone already in the circle owes from the plan's start.
+      await syncDues(tx, [group.id]);
       return created!;
     });
     return { ...omit(plan, planColumns), group };
@@ -75,6 +77,7 @@ export class ContributionsService {
 
   async listDues(userId: string, groupId: string) {
     const group = await this.authorizedGroup(userId, groupId);
+    await syncDues(this.db, [groupId]);
     const hasBusinessAccess = await this.businessPolicy.hasActiveMembership(userId, group.business.id);
     const dues = await this.db.query.contributionDues.findMany({
       where: and(
@@ -341,33 +344,6 @@ export class ContributionsService {
       columns: contributionColumns,
       where: eq(contributionRecords.id, existing.resourceId),
     });
-  }
-
-  private async createInitialDues(tx: DbExecutor, plan: typeof contributionPlans.$inferSelect) {
-    const activeMembers = await tx.query.groupMembers.findMany({
-      columns: { userId: true },
-      where: and(eq(groupMembers.groupId, plan.groupId), eq(groupMembers.status, "active")),
-    });
-    if (activeMembers.length === 0) return;
-    const dueDate = this.calculateDueDate(plan.startDate, plan.dueDay);
-    await tx.insert(contributionDues).values(
-      activeMembers.map((membership) => ({
-        id: randomUUID(),
-        groupId: plan.groupId,
-        planId: plan.id,
-        memberId: membership.userId,
-        periodStart: plan.startDate,
-        dueDate,
-        expectedAmountKobo: plan.amountKobo,
-        status: "pending" as const,
-      })),
-    );
-  }
-
-  private calculateDueDate(periodStart: string, dueDay: number): string {
-    const date = new Date(`${periodStart}T00:00:00Z`);
-    date.setUTCDate(Math.min(dueDay, 28));
-    return date.toISOString().slice(0, 10);
   }
 
   private async confirmedTotal(tx: DbExecutor, dueId: string): Promise<bigint> {
