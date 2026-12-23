@@ -1,5 +1,6 @@
 import {
   apiGet,
+  hasFallenDue,
   koboToNaira,
   type ApiContribution,
   type ApiDue,
@@ -74,11 +75,12 @@ export function paidByDue(data: MembershipData, userId: string): Map<string, num
 
 export function summarizeMembership(data: MembershipData, userId: string): MembershipSummary {
   const dues = data.dues.filter((due) => due.member.id === userId);
+  const dueNow = dues.filter((due) => hasFallenDue(due));
   const confirmed = data.contributions.filter(
     (record) => record.member.id === userId && record.status === "confirmed",
   );
   const paid = paidByDue(data, userId);
-  const outstanding = dues
+  const outstanding = dueNow
     .filter((due) => openDueStatuses.includes(due.status))
     .reduce((sum, due) => sum + Math.max(koboToNaira(due.expectedAmountKobo) - (paid.get(due.id) ?? 0), 0), 0);
   const slots = data.payoutSchedules
@@ -89,7 +91,7 @@ export function summarizeMembership(data: MembershipData, userId: string): Membe
     confirmedPayments: confirmed.length,
     outstanding,
     overdueDues: dues.filter((due) => due.status === "overdue"),
-    totalExpected: dues
+    totalExpected: dueNow
       .filter((due) => due.status !== "waived" && due.status !== "cancelled")
       .reduce((sum, due) => sum + koboToNaira(due.expectedAmountKobo), 0),
     payout: slots.find((schedule) => upcomingPayoutStatuses.includes(schedule.status)) ?? slots.at(-1) ?? null,

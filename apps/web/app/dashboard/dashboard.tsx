@@ -26,6 +26,7 @@ import styles from "./dashboard.module.css";
 import {
   apiGet,
   formatDate,
+  hasFallenDue,
   koboToNaira,
   loadWorkspaceData,
   type ApiGroup,
@@ -93,8 +94,9 @@ function typeIcon(type: ApiGroup["groupType"]) {
 /** What a group's dues add up to (waived and cancelled left out), and what was paid. */
 function groupTotals(data: GroupData) {
   return {
+    // Only what has fallen due: upcoming dues aren't expected yet.
     expected: data.dues
-      .filter((due) => due.status !== "waived" && due.status !== "cancelled")
+      .filter((due) => due.status !== "waived" && due.status !== "cancelled" && hasFallenDue(due))
       .reduce((sum, due) => sum + koboToNaira(due.expectedAmountKobo), 0),
     collected: data.contributions
       .filter((record) => record.status === "confirmed")
@@ -166,7 +168,7 @@ function Dashboard() {
     if (record.due) paidByDue.set(record.due.id, (paidByDue.get(record.due.id) ?? 0) + koboToNaira(record.amountKobo));
   }
   const openDues = organizedDues
-    .filter((due) => ["pending", "partially_paid", "overdue"].includes(due.status))
+    .filter((due) => ["pending", "partially_paid", "overdue"].includes(due.status) && hasFallenDue(due))
     .map((due) => ({ due, remaining: Math.max(koboToNaira(due.expectedAmountKobo) - (paidByDue.get(due.id) ?? 0), 0) }))
     .filter((item) => item.remaining > 0);
   const outstanding = openDues.reduce((sum, item) => sum + item.remaining, 0);
@@ -189,7 +191,7 @@ function Dashboard() {
         year: date.getFullYear(),
         expected: organized
           .flatMap((data) => data.dues)
-          .filter((due) => due.status !== "waived" && due.status !== "cancelled" && due.dueDate.slice(0, 7) === key)
+          .filter((due) => due.status !== "waived" && due.status !== "cancelled" && hasFallenDue(due) && due.dueDate.slice(0, 7) === key)
           .reduce((sum, due) => sum + koboToNaira(due.expectedAmountKobo), 0),
         collected: organized
           .flatMap((data) => data.contributions)
@@ -289,7 +291,7 @@ function Dashboard() {
   return (
     <WorkspaceShell
       activeSection="Overview"
-      headerAction={isOrganizing ? <Link aria-label="Record contribution" className={styles.headerAction} href="/contributions"><FiPlus aria-hidden="true" /><span className={styles.headerActionLabel}>Record contribution</span></Link> : undefined}
+      headerAction={isOrganizing ? <Link aria-label="Record contribution" className={styles.headerAction} href="/contributions?record=1"><FiPlus aria-hidden="true" /><span className={styles.headerActionLabel}>Record contribution</span></Link> : undefined}
     >
       {showEmptyState ? (
         <EmptyState

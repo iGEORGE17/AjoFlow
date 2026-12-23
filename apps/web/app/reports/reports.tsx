@@ -8,6 +8,7 @@ import EmptyState from "../empty-state";
 import styles from "./reports.module.css";
 import {
   formatDate,
+  hasFallenDue,
   koboToNaira,
   loadWorkspaceData,
   type GroupData,
@@ -79,7 +80,7 @@ function Reports() {
           .filter((record) => record.status === "confirmed" && record.due?.id === due.id)
           .reduce((sum, record) => sum + koboToNaira(record.amountKobo), 0);
         row.contributed += linked;
-        if (due.status !== "waived" && due.status !== "cancelled") {
+        if (due.status !== "waived" && due.status !== "cancelled" && hasFallenDue(due)) {
           row.outstanding += Math.max(koboToNaira(due.expectedAmountKobo) - linked, 0);
         }
         members.set(key, row);
@@ -90,7 +91,7 @@ function Reports() {
 
   const groupPerformance = (workspaceData ?? []).map(({ group, dues: groupDues, contributions: groupContributions }) => {
     const expected = groupDues
-      .filter((due) => due.status !== "waived" && due.status !== "cancelled")
+      .filter((due) => due.status !== "waived" && due.status !== "cancelled" && hasFallenDue(due))
       .reduce((sum, due) => sum + koboToNaira(due.expectedAmountKobo), 0);
     const collected = groupContributions
       .filter((record) => record.status === "confirmed")
@@ -118,7 +119,7 @@ function Reports() {
     if (category === "Contribution Reports") {
       rows = [["Group", "Member", "Amount (NGN)", "Date"], ...periodContributions.map((record) => [record.group.name, record.member.fullName, String(koboToNaira(record.amountKobo)), formatDate(record.recordedAt)])];
     } else if (category === "Outstanding") {
-      rows = [["Group", "Member", "Due date", "Outstanding (NGN)"], ...dues.filter((due) => due.status !== "paid" && due.status !== "waived" && due.status !== "cancelled").map((due) => {
+      rows = [["Group", "Member", "Due date", "Outstanding (NGN)"], ...dues.filter((due) => due.status !== "paid" && due.status !== "waived" && due.status !== "cancelled" && hasFallenDue(due)).map((due) => {
         const paid = contributions.filter((record) => record.due?.id === due.id).reduce((sum, record) => sum + koboToNaira(record.amountKobo), 0);
         return [due.group.name, due.member.fullName, formatDate(due.dueDate), String(Math.max(koboToNaira(due.expectedAmountKobo) - paid, 0))];
       })];

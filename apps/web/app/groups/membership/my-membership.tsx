@@ -5,7 +5,7 @@ import Link from "next/link";
 import { FiAlertCircle, FiArrowLeft, FiDownload, FiInfo } from "react-icons/fi";
 import WorkspaceShell from "../../workspace-shell";
 import { useAuth } from "../../auth-provider";
-import { apiGet, formatDate, koboToNaira, type ApiContribution, type ApiGroup, type ApiPayoutSchedule } from "../../../lib/workspace-data";
+import { apiGet, formatDate, hasFallenDue, koboToNaira, type ApiContribution, type ApiGroup, type ApiPayoutSchedule } from "../../../lib/workspace-data";
 import {
   frequencyLabels,
   loadMembershipData,
@@ -23,7 +23,7 @@ type GroupDetail = ApiGroup & {
   createdBy: { fullName: string } | null;
 };
 
-type RowStatus = "Paid" | "Part paid" | "Pending" | "Overdue" | "Waived" | "Cancelled";
+type RowStatus = "Paid" | "Part paid" | "Pending" | "Upcoming" | "Overdue" | "Waived" | "Cancelled";
 
 type HistoryRow = {
   id: string;
@@ -87,7 +87,9 @@ function buildHistory(data: MembershipData, userId: string): HistoryRow[] {
       .sort((left, right) => left.recordedAt.localeCompare(right.recordedAt));
     const expected = koboToNaira(due.expectedAmountKobo);
     const paidAmount = paid.get(due.id) ?? 0;
-    const status: RowStatus = paidAmount >= expected && expected > 0 ? "Paid" : dueStatusLabels[due.status] ?? "Pending";
+    const status: RowStatus = paidAmount >= expected && expected > 0 ? "Paid"
+      : due.status === "pending" && !hasFallenDue(due) ? "Upcoming"
+        : dueStatusLabels[due.status] ?? "Pending";
     return {
       id: due.id,
       date: payments.at(-1)?.recordedAt ?? due.dueDate,

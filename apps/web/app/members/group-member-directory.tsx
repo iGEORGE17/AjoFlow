@@ -17,7 +17,7 @@ import {
 } from "react-icons/fi";
 import WorkspaceShell from "../workspace-shell";
 import { EmptyStateStage } from "../empty-state";
-import { apiGet, formatDate, koboToNaira, type ApiContribution, type ApiDue, type ApiGroup, type ApiMember, type ApiPayoutSchedule } from "../../lib/workspace-data";
+import { apiGet, formatDate, hasFallenDue, koboToNaira, type ApiContribution, type ApiDue, type ApiGroup, type ApiMember, type ApiPayoutSchedule } from "../../lib/workspace-data";
 import styles from "./group-member-directory.module.css";
 
 type GroupSummary = ApiGroup & { inviteCode?: string; maxMembers?: number };
@@ -149,7 +149,7 @@ export default function GroupMemberDirectory() {
         if (!contribution.due?.id) continue;
         paidByDue.set(contribution.due.id, (paidByDue.get(contribution.due.id) ?? 0) + koboToNaira(contribution.amountKobo));
       }
-      const outstanding = dues.reduce((sum, due) => sum + Math.max(koboToNaira(due.expectedAmountKobo) - (paidByDue.get(due.id) ?? 0), 0), 0);
+      const outstanding = dues.filter((due) => hasFallenDue(due)).reduce((sum, due) => sum + Math.max(koboToNaira(due.expectedAmountKobo) - (paidByDue.get(due.id) ?? 0), 0), 0);
       const contributed = contributions.reduce((sum, record) => sum + koboToNaira(record.amountKobo), 0);
       const memberPayouts = groupData.payoutSchedules
         .filter((schedule) => schedule.member.id === memberId && schedule.status !== "cancelled")
@@ -250,7 +250,7 @@ export default function GroupMemberDirectory() {
     <WorkspaceShell
       activeSection="My Groups"
       breadcrumbDetail={selectedGroup ? groupCode(selectedGroup) : undefined}
-      headerAction={<Link className={styles.headerAction} href="/contributions"><FiPlus aria-hidden="true" />Record contribution</Link>}
+      headerAction={<Link className={styles.headerAction} href={selectedGroup ? `/contributions?record=1&groupId=${encodeURIComponent(selectedGroup.id)}` : "/contributions?record=1"}><FiPlus aria-hidden="true" />Record contribution</Link>}
     >
       {notice && <div className={styles.notice} role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")} type="button"><FiX aria-hidden="true" /></button></div>}
       {isLoadingGroups ? (
@@ -316,7 +316,7 @@ export default function GroupMemberDirectory() {
                     <thead><tr><th scope="col">Payout slot</th><th scope="col">Member name</th><th scope="col">Phone</th><th className={styles.numeric} scope="col">Contributed</th><th className={styles.numeric} scope="col">Outstanding</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                     <tbody>{visibleMembers.map((member) => <tr key={member.id}>
                       <td className={styles.payoutSlot}>{member.payoutSlot}</td><td className={styles.memberName}>{member.name}</td><td className={styles.phone}>{member.phone}</td><td className={styles.numeric}>{money(member.contributed)}</td><td className={styles.numeric}>{money(member.outstanding)}</td><td><MemberStatusBadge status={member.status} /></td><td>{member.status === "Partial"
-                        ? <Link className={styles.profileButton} href="/contributions">Record payment</Link>
+                        ? <Link aria-label={`Record a payment from ${member.name}`} className={styles.profileButton} href={`/contributions?record=1&groupId=${encodeURIComponent(selectedGroup.id)}&memberId=${encodeURIComponent(member.id)}`}>Record payment</Link>
                         : member.status === "Overdue"
                           ? <button className={styles.profileButton} onClick={() => void copyReminder(member)} type="button">Send reminder</button>
                           : <button className={styles.profileButton} onClick={() => setProfileMemberId(member.id)} type="button">View profile</button>}</td>

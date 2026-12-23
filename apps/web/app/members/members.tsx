@@ -12,7 +12,7 @@ import {
 import WorkspaceShell from "../workspace-shell";
 import { EmptyStateStage } from "../empty-state";
 import styles from "./members.module.css";
-import { formatDate, koboToNaira, loadWorkspaceData, type GroupData } from "../../lib/workspace-data";
+import { formatDate, hasFallenDue, koboToNaira, loadWorkspaceData, type GroupData } from "../../lib/workspace-data";
 
 type MemberStatus = "Paid" | "Partial" | "Pending" | "Overdue";
 type MemberGroup = { name: string; contribution: number; frequency: string };
@@ -90,7 +90,7 @@ function Members() {
           (sum, record) => sum + koboToNaira(record.amountKobo),
           0,
         );
-        const outstanding = memberDues.reduce((sum, due) => {
+        const outstanding = memberDues.filter((due) => hasFallenDue(due)).reduce((sum, due) => {
           const paid = memberContributions
             .filter((record) => record.due?.id === due.id)
             .reduce((amount, record) => amount + koboToNaira(record.amountKobo), 0);

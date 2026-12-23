@@ -117,11 +117,29 @@ export async function loadWorkspaceData(): Promise<GroupData[]> {
         members,
         dues,
         contributions,
-        payoutSchedules,
+        // The schedules endpoint doesn't nest the circle; pages expect it.
+        payoutSchedules: payoutSchedules.map((schedule) => ({
+          ...schedule,
+          group: schedule.group ?? { id: group.id, name: group.name },
+        })),
         payoutRecords,
       };
     }),
   );
+}
+
+/** Today's date where AjoFlow's circles are (Nigeria), as YYYY-MM-DD. */
+export function todayInLagos(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(now);
+}
+
+/**
+ * Whether a due has fallen due by today. The server creates dues up to a week
+ * ahead (and always the next one) so members can see what's coming; those
+ * aren't owed yet and don't count towards outstanding balances.
+ */
+export function hasFallenDue(due: { dueDate: string }, today: string = todayInLagos()): boolean {
+  return due.dueDate.slice(0, 10) <= today;
 }
 
 export function koboToNaira(value: string | number): number {
