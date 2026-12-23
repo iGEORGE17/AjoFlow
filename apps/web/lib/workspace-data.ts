@@ -9,6 +9,8 @@ export type ApiGroup = {
   startDate: string | null;
   endDate: string | null;
   createdAt: string;
+  maxMembers?: number;
+  paymentMethod?: "cash" | "bank_transfer" | "both";
   business: { id: string; name: string };
   inviteCode?: string;
   /** True when the signed-in user created this group. */

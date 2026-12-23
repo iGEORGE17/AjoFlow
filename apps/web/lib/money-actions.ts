@@ -27,11 +27,12 @@ export const canReverse = (role: BusinessRole | undefined) => role === "owner" |
 
 type ApiResult<T> = { success?: boolean; data?: T; error?: { message?: string } };
 
-async function send<T>(path: string, method: "POST" | "PATCH", body: unknown, headers?: Record<string, string>): Promise<T> {
+/** Sends a write to the API and returns its data, or throws its error message. */
+export async function apiSend<T>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, headers?: Record<string, string>): Promise<T> {
   const response = await apiFetch(`/api/v1/${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result = (await response.json().catch(() => ({}))) as ApiResult<T>;
   if (!response.ok || result.success !== true || result.data === undefined) {
@@ -71,25 +72,25 @@ export function recordContribution(
   idempotencyKey: string,
 ) {
   const { date, ...body } = input;
-  return send<{ id: string }>("contributions", "POST", { ...body, recordedAt: recordedAtFor(date) }, { "Idempotency-Key": idempotencyKey });
+  return apiSend<{ id: string }>("contributions", "POST", { ...body, recordedAt: recordedAtFor(date) }, { "Idempotency-Key": idempotencyKey });
 }
 
 export function reverseContribution(contributionId: string, reason?: string) {
-  return send<{ id: string; status: string }>(`contributions/${encodeURIComponent(contributionId)}/reverse`, "POST", { reason: reason || undefined });
+  return apiSend<{ id: string; status: string }>(`contributions/${encodeURIComponent(contributionId)}/reverse`, "POST", { reason: reason || undefined });
 }
 
 export function createPayoutSchedule(
   groupId: string,
   input: { memberId: string; payoutPosition: number; scheduledDate: string; expectedAmountKobo: number },
 ) {
-  return send<{ id: string }>(`groups/${encodeURIComponent(groupId)}/payout-schedules`, "POST", input);
+  return apiSend<{ id: string }>(`groups/${encodeURIComponent(groupId)}/payout-schedules`, "POST", input);
 }
 
 export function updatePayoutSchedule(
   scheduleId: string,
   changes: { payoutPosition?: number; scheduledDate?: string; expectedAmountKobo?: number; status?: "scheduled" | "cancelled" },
 ) {
-  return send<{ id: string }>(`payout-schedules/${encodeURIComponent(scheduleId)}`, "PATCH", changes);
+  return apiSend<{ id: string }>(`payout-schedules/${encodeURIComponent(scheduleId)}`, "PATCH", changes);
 }
 
 export function recordPayout(
@@ -97,5 +98,5 @@ export function recordPayout(
   input: { amountKobo: number; paymentDate: string; paymentMethod: PaymentMethod; reference?: string; notes?: string },
   idempotencyKey: string,
 ) {
-  return send<{ id: string }>(`payout-schedules/${encodeURIComponent(scheduleId)}/record`, "POST", input, { "Idempotency-Key": idempotencyKey });
+  return apiSend<{ id: string }>(`payout-schedules/${encodeURIComponent(scheduleId)}/record`, "POST", input, { "Idempotency-Key": idempotencyKey });
 }

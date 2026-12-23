@@ -19,6 +19,9 @@ export type ApiPlan = {
   amountKobo: string;
   frequency: "daily" | "weekly" | "biweekly" | "monthly" | "custom";
   startDate: string;
+  /** Day of the month monthly contributions fall due. */
+  dueDay?: number;
+  gracePeriodDays?: number;
   status: "active" | "paused" | "cancelled";
   createdAt: string;
 };

@@ -2357,3 +2357,9 @@
     transition: none;
   }
 }
+
+.groupCardFooter > .cardLinks { flex: 0 0 auto; gap: 12px; }
+.cardLinks a { display: inline-flex; min-height: 30px; align-items: center; gap: 4px; color: var(--forest-light); font-size: 9px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.cardLinks a:hover { color: var(--forest); text-decoration: underline; text-underline-offset: 3px; }
+.cardLinks a svg { width: 13px; height: 13px; }
+.cardLinks a:focus-visible { border-radius: 4px; outline: 3px solid rgb(30 81 66 / 30%); outline-offset: 2px; }

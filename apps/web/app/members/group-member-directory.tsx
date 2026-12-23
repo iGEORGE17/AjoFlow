@@ -11,7 +11,7 @@ import {
   FiPlus,
   FiSearch,
   FiSend,
-  FiUserPlus,
+  FiSettings,
   FiUsers,
   FiX,
 } from "react-icons/fi";
@@ -300,7 +300,7 @@ export default function GroupMemberDirectory() {
               </div>
               <div className={styles.groupContextActions}>
                 <button className={styles.secondaryButton} onClick={() => void copyInviteLink()} type="button"><FiSend aria-hidden="true" />Invite to group</button>
-                <Link className={styles.primaryButton} href="/members"><FiUserPlus aria-hidden="true" />Add member</Link>
+                <Link className={styles.primaryButton} href={`/groups/manage?groupId=${encodeURIComponent(selectedGroup.id)}`}><FiSettings aria-hidden="true" />Manage circle</Link>
               </div>
             </section>
 

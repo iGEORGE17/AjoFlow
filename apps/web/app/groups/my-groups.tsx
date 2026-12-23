@@ -639,7 +639,10 @@ function MyGroups() {
                     <div className={styles.groupCardFooter}>
                       <span><FiCalendar aria-hidden="true" />Starts: <strong>{formatGroupDate(group.startDate)}</strong></span>
                       <span>Created {formatGroupDate(group.createdAt)}</span>
-                      <Link href={`/members/directory?groupId=${encodeURIComponent(group.id)}`}><FiUsers aria-hidden="true" />View members</Link>
+                      <span className={styles.cardLinks}>
+                        <Link href={`/members/directory?groupId=${encodeURIComponent(group.id)}`}><FiUsers aria-hidden="true" />View members</Link>
+                        <Link href={`/groups/manage?groupId=${encodeURIComponent(group.id)}`}><FiSettings aria-hidden="true" />Manage</Link>
+                      </span>
                     </div>
                   </article>
                 );
