@@ -739,3 +739,9 @@
     transition: none;
   }
 }
+
+.resetSent { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid #cfe5d7; border-radius: 10px; color: #1e5142; background: #f1f8f3; }
+.resetSent svg { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; }
+.resetSent p { margin: 0; color: #34503f; font-size: 13px; line-height: 1.55; }
+.resetNote { margin: 14px 0 0; color: #66736c; font-size: 12px; line-height: 1.55; }
+.resetNote a { color: #1e5142; font-weight: 600; }

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   FiArrowLeft,
   FiArrowRight,
   FiEye,
   FiEyeOff,
+  FiCheckCircle,
   FiLayers,
   FiLock,
   FiMail,
@@ -145,9 +146,25 @@ async function getApi<T>(path: string): Promise<T> {
   return result.data;
 }
 
+type ResetOptions = { emailEnabled: boolean; supportEmail: string | null; supportWhatsapp: string | null };
+
 export default function Home() {
   const router = useRouter();
   const [view, setView] = useState<AuthView>("login");
+  const [resetToken, setResetToken] = useState("");
+  const [resetOptions, setResetOptions] = useState<ResetOptions | null>(null);
+  const [resetRequested, setResetRequested] = useState("");
+
+  // A reset link from email opens the "Set a new password" view. The token is
+  // taken out of the address bar so it isn't left in history or shared.
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("reset");
+    if (!token) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setResetToken(token);
+    setView("reset");
+  }, []);
   const [isInviteRegistration, setIsInviteRegistration] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showRegistrationPassword, setShowRegistrationPassword] = useState(false);
@@ -156,6 +173,14 @@ export default function Home() {
 
   function changeView(nextView: AuthView) {
     setView(nextView);
+    if (nextView === "forgot") {
+      setResetRequested("");
+      if (!resetOptions) {
+        getApi<ResetOptions>("auth/password/reset-options")
+          .then(setResetOptions)
+          .catch(() => setResetOptions({ emailEnabled: false, supportEmail: null, supportWhatsapp: null }));
+      }
+    }
     setIsInviteRegistration(nextView === "register" && hasPendingInvitationPath());
     setNotice("");
     setShowPassword(false);
@@ -167,18 +192,36 @@ export default function Home() {
     if (isSubmitting) return;
     setNotice("");
 
-    if (view === "forgot") {
-      setNotice("Password recovery is not connected yet.");
-      return;
-    }
-    if (view === "reset" || view === "verify") {
-      setNotice("Account verification and password reset are not connected yet.");
+    if (view === "verify") {
+      setNotice("Account verification isn’t connected yet.");
       return;
     }
 
     setIsSubmitting(true);
     try {
       const formData = new FormData(event.currentTarget);
+      if (view === "forgot") {
+        const identifier = String(formData.get("recovery-email") ?? "").trim();
+        await postApi("auth/password/forgot", { identifier });
+        setResetRequested(identifier);
+        return;
+      }
+      if (view === "reset") {
+        const newPassword = String(formData.get("new-password") ?? "");
+        if (newPassword.length < 8) {
+          setNotice("Your new password needs at least 8 characters.");
+          return;
+        }
+        if (newPassword !== String(formData.get("confirm-password") ?? "")) {
+          setNotice("The two passwords don’t match.");
+          return;
+        }
+        await postApi("auth/password/reset", { token: resetToken, newPassword });
+        setResetToken("");
+        changeView("login");
+        setNotice("Your password has been changed, and you’ve been signed out everywhere. Sign in with your new password.");
+        return;
+      }
       if (view === "login") {
         await postApi("auth/login", {
           identifier: String(formData.get("identifier") ?? "").trim(),
@@ -469,24 +512,52 @@ export default function Home() {
               <header className={styles.viewHeader}>
                 <h2 id="forgot-title">Reset your password</h2>
                 <p>
-                  Enter your registered email to start the password recovery
-                  process.
+                  {resetOptions?.emailEnabled === false
+                    ? "Password reset by email isn’t available yet."
+                    : "Enter the email you sign in with, and we’ll send you a link to choose a new password."}
                 </p>
               </header>
-              <form className={styles.form} onSubmit={handleSubmit}>
-                <Field
-                  id="recovery-email"
-                  label="Email address"
-                  type="email"
-                  placeholder="you@business.ng"
-                  autoComplete="email"
-                  icon={<FiMail aria-hidden="true" />}
-                />
-                <button className={styles.primaryButton} type="submit">
-                  <span>Continue</span>
-                  <FiArrowRight aria-hidden="true" />
-                </button>
-              </form>
+              {!resetOptions ? (
+                <p className={styles.resetNote} role="status">Loading…</p>
+              ) : resetRequested ? (
+                <div className={styles.resetSent} role="status">
+                  <FiCheckCircle aria-hidden="true" />
+                  <p>
+                    If an AjoFlow account uses <strong>{resetRequested}</strong>, we’ve sent it a reset link. It works once and expires in an hour. Check your spam folder if it doesn’t arrive in a few minutes.
+                  </p>
+                </div>
+              ) : resetOptions.emailEnabled ? (
+                <form className={styles.form} onSubmit={handleSubmit}>
+                  <Field
+                    id="recovery-email"
+                    label="Email address"
+                    type="email"
+                    placeholder="you@business.ng"
+                    autoComplete="email"
+                    icon={<FiMail aria-hidden="true" />}
+                  />
+                  <button className={styles.primaryButton} disabled={isSubmitting} type="submit">
+                    <span>{isSubmitting ? "Sending…" : "Send reset link"}</span>
+                    <FiArrowRight aria-hidden="true" />
+                  </button>
+                </form>
+              ) : null}
+              {resetOptions && (
+                <p className={styles.resetNote}>
+                  {resetOptions.emailEnabled ? "Signed up with a phone number only? " : ""}
+                  {resetOptions.supportEmail || resetOptions.supportWhatsapp ? (
+                    <>
+                      Contact AjoFlow support
+                      {resetOptions.supportEmail && <> at <a href={`mailto:${resetOptions.supportEmail}`}>{resetOptions.supportEmail}</a></>}
+                      {resetOptions.supportEmail && resetOptions.supportWhatsapp ? " or " : resetOptions.supportWhatsapp ? " on " : ""}
+                      {resetOptions.supportWhatsapp && <a href={`https://wa.me/${resetOptions.supportWhatsapp.replace(/[^0-9]/g, "")}`} rel="noreferrer" target="_blank">WhatsApp {resetOptions.supportWhatsapp}</a>}
+                      {" "}and we’ll help you get back in.
+                    </>
+                  ) : (
+                    <>Ask the organizer of your circle to contact AjoFlow for you.</>
+                  )}
+                </p>
+              )}
             </section>
           )}
 
@@ -502,9 +573,9 @@ export default function Home() {
               </button>
               <header className={styles.viewHeader}>
                 <h2 id="reset-title">Set a new password</h2>
-                <p>Choose a strong password for your organizer account.</p>
+                <p>{resetToken ? "Choose a new password. You’ll be signed out on every device." : "Open the reset link from your email to choose a new password."}</p>
               </header>
-              <form className={styles.form} onSubmit={handleSubmit}>
+              {resetToken && <form className={styles.form} onSubmit={handleSubmit}>
                 <Field
                   id="new-password"
                   label="New password"
@@ -519,11 +590,11 @@ export default function Home() {
                   placeholder="Re-enter your password"
                   autoComplete="new-password"
                 />
-                <button className={styles.primaryButton} type="submit">
-                  <span>Update password</span>
+                <button className={styles.primaryButton} disabled={isSubmitting} type="submit">
+                  <span>{isSubmitting ? "Updating…" : "Update password"}</span>
                   <FiArrowRight aria-hidden="true" />
                 </button>
-              </form>
+              </form>}
             </section>
           )}
 
