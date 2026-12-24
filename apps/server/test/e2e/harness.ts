@@ -112,7 +112,7 @@ export async function startTestApp(): Promise<TestApp> {
     setEnv("DB_DATABASE", database);
     setEnv("DATABASE_URL", "");
     const { AppModule } = await import("../../src/app.module.js");
-    app = await NestFactory.create(AppModule, { logger: false });
+    app = await NestFactory.create(AppModule, { logger: false, rawBody: true });
     configureApp(app);
     await app.listen(0, "127.0.0.1");
 

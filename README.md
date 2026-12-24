@@ -83,6 +83,17 @@ DATABASE_URL='postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pool
 
 Use the Supabase **Session pooler** string (port 5432) for migrations; the advisory lock needs a stable connection. The app itself uses the Transaction pooler (port 6543), set as `DATABASE_URL` in the Vercel server environment.
 
+### Billing (Paystack)
+
+Workspace plans (Starter, Professional, Business) are set in `apps/server/src/billing/plans.ts`: monthly price, running circles and members per circle. Starter is free; paid plans are bought a month at a time through Paystack and fall back to Starter when they run out. Limits apply to new things only: opening a circle or adding members past the plan. Circles already running carry on.
+
+Billing is off until the server has a Paystack secret key. Without it, the Subscription page shows the plans and says online payment isn't set up. To switch it on, in the Vercel **server** environment:
+
+- `PAYSTACK_SECRET_KEY`: from Paystack's dashboard, Settings > API Keys & Webhooks. Use the test key (`sk_test_…`) first; card payments then use Paystack's test cards.
+- In the same Paystack page, set the **Webhook URL** to `https://<your-domain>/api/v1/billing/paystack/webhook`. The plan also switches on when the organizer returns from checkout, so the webhook is a backstop for anyone who closes the tab after paying.
+
+A plan only switches on after the server confirms the charge with Paystack (or receives it through the signed webhook) for exactly the plan's price.
+
 ### Utilities
 
 This Turborepo has some additional tools already setup for you:

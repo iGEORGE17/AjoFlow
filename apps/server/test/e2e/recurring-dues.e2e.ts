@@ -103,6 +103,8 @@ describe("recurring dues", () => {
   });
 
   it("creates no dues in a paused circle", async () => {
+    // A second running circle needs more than the Starter plan.
+    await app.sql.query(`UPDATE businesses SET plan = 'professional', "planExpiresAt" = now() + interval '30 days' WHERE id = $1`, [businessId]);
     const paused = await app.api("POST", "/groups", {
       token: owner.token,
       body: { businessId, name: "Paused Circle", groupType: "cooperative", status: "paused" },

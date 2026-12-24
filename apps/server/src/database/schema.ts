@@ -82,6 +82,11 @@ export const businesses = pgTable("businesses", {
   settlementBankName: varchar({ length: 80 }),
   settlementAccountNumber: varchar({ length: 20 }),
   settlementAccountName: varchar({ length: 160 }),
+  // The workspace plan. A paid plan lapses back to Starter after planExpiresAt.
+  plan: varchar({ length: 16, enum: ["starter", "professional", "business"] })
+    .notNull()
+    .default("starter"),
+  planExpiresAt: timestamp({ withTimezone: true }),
   status: varchar({ length: 16, enum: ["active", "inactive"] })
     .notNull()
     .default("active"),
@@ -350,6 +355,32 @@ export const notificationReads = pgTable(
   },
   (t) => [uniqueIndex().on(t.userId, t.notificationKey)],
 ).enableRLS();
+
+/**
+ * Plan payments made through Paystack. A row is created when checkout
+ * starts and marked paid once Paystack confirms the charge; each paid row
+ * extends the business's plan by one month.
+ */
+export const subscriptionPayments = pgTable("subscription_payments", {
+  id: id(),
+  businessId: uuid()
+    .notNull()
+    .references(() => businesses.id, { onDelete: "cascade" }),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id),
+  plan: varchar({ length: 16, enum: ["professional", "business"] }).notNull(),
+  amountKobo: kobo(),
+  currency: varchar({ length: 3 }).notNull().default("NGN"),
+  reference: varchar({ length: 64 }).notNull().unique(),
+  status: varchar({ length: 16, enum: ["pending", "paid", "failed"] })
+    .notNull()
+    .default("pending"),
+  periodStart: timestamp({ withTimezone: true }),
+  periodEnd: timestamp({ withTimezone: true }),
+  paidAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+}).enableRLS();
 
 /**
  * Notification categories a user has turned off ("payments", "dues",

@@ -18,6 +18,7 @@ import {
   ledgerEntries,
   payoutRecords,
   payoutSchedules,
+  subscriptionPayments,
   users,
 } from "./schema.js";
 
@@ -297,7 +298,31 @@ async function seed(tx: Tx, passwordHash: string) {
       email: email(organizer),
       status: "active",
       createdAt: joinedAt,
+      // Adaeze pays for Professional (renewing in 20 days); Tunde stays on
+      // Starter, running more circles than it allows from before it lapsed.
+      ...(organizer === "Adaeze Okafor" && {
+        plan: "professional" as const,
+        planExpiresAt: new Date(Date.now() + 20 * DAY_MS),
+        settlementBankName: "GTBank",
+        settlementAccountNumber: "0123456789",
+        settlementAccountName: details.name,
+      }),
     });
+    if (organizer === "Adaeze Okafor") {
+      const now = Date.now();
+      await tx.insert(subscriptionPayments).values([40, 10].map((daysAgo) => ({
+        businessId: id,
+        userId: userId(organizer),
+        plan: "professional" as const,
+        amountKobo: "250000",
+        reference: `AJF-SUB-${randomBytes(8).toString("hex").toUpperCase()}`,
+        status: "paid" as const,
+        periodStart: new Date(now - daysAgo * DAY_MS),
+        periodEnd: new Date(now - daysAgo * DAY_MS + 30 * DAY_MS),
+        paidAt: new Date(now - daysAgo * DAY_MS),
+        createdAt: new Date(now - daysAgo * DAY_MS),
+      })));
+    }
     await tx.insert(businessMemberships).values({
       id: randomUUID(),
       businessId: id,

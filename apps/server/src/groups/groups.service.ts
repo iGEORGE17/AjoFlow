@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { and, asc, desc, eq, gt, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { BusinessesService } from "../businesses/businesses.service.js";
+import { assertCanRunAnotherCircle, assertCircleHasRoom, memberCapacity, RUNNING_STATUSES } from "../billing/plans.js";
 import { syncDues } from "../contributions/dues-sync.js";
 import { nextDueDate, todayInLagos } from "../contributions/next-due-date.js";
 import {
@@ -36,6 +37,9 @@ export class GroupsService {
 
   async create(userId: string, dto: CreateGroupDto) {
     await this.businessPolicy.requireRole(userId, dto.businessId, ["owner", "admin", "staff"]);
+    if ((RUNNING_STATUSES as readonly string[]).includes(dto.status ?? "draft")) {
+      await assertCanRunAnotherCircle(this.db, dto.businessId);
+    }
     const business = await this.db.query.businesses.findFirst({
       columns: businessColumns,
       where: eq(businesses.id, dto.businessId),
@@ -133,6 +137,7 @@ export class GroupsService {
         startDate: true,
         maxMembers: true,
         paymentMethod: true,
+        businessId: true,
       },
       where: eq(groups.inviteCode, normalizedCode),
       with: {
@@ -142,29 +147,31 @@ export class GroupsService {
     });
     if (!group) throw new NotFoundException({ code: "INVITATION_NOT_FOUND", message: "We couldn’t find a group with that invitation code." });
 
-    const [activeMemberCount, plan] = await Promise.all([
+    const [activeMemberCount, plan, { capacity }] = await Promise.all([
       this.db.$count(groupMembers, and(eq(groupMembers.groupId, group.id), eq(groupMembers.status, "active"))),
       this.db.query.contributionPlans.findFirst({
         columns: { amountKobo: true, frequency: true, startDate: true, dueDay: true, gracePeriodDays: true },
         where: and(eq(contributionPlans.groupId, group.id), eq(contributionPlans.status, "active")),
         orderBy: desc(contributionPlans.createdAt),
       }),
+      // The circle's own limit, or its organizer's plan's if that's lower.
+      memberCapacity(this.db, group),
     ]);
-    const { business, createdBy, status, ...groupDetails } = group;
+    const { business, createdBy, status, businessId: _businessId, ...groupDetails } = group;
     return {
       group: groupDetails,
       organizer: createdBy,
       business,
       activeMemberCount,
-      spotsRemaining: Math.max(group.maxMembers - activeMemberCount, 0),
+      spotsRemaining: Math.max(capacity - activeMemberCount, 0),
       contributionPlan: plan
         ? { amountKobo: plan.amountKobo, frequency: plan.frequency, startDate: plan.startDate, gracePeriodDays: plan.gracePeriodDays }
         : null,
       nextDueDate: plan ? nextDueDate(plan, todayInLagos()) : null,
-      canJoin: status === "active" && activeMemberCount < group.maxMembers,
+      canJoin: status === "active" && activeMemberCount < capacity,
       joinBlockedReason: status !== "active"
         ? "The organizer hasn’t opened this group for members yet."
-        : activeMemberCount >= group.maxMembers
+        : activeMemberCount >= capacity
           ? "This group has reached its member limit."
           : null,
     };
@@ -202,9 +209,8 @@ export class GroupsService {
       }
 
       const activeMemberCount = await tx.$count(groupMembers, and(eq(groupMembers.groupId, group.id), eq(groupMembers.status, "active")));
-      if (activeMemberCount >= group.maxMembers) {
-        throw new ConflictException({ code: "GROUP_FULL", message: "This group has reached its member limit." });
-      }
+      const owner = await tx.query.groups.findFirst({ columns: { businessId: true }, where: eq(groups.id, group.id) });
+      await assertCircleHasRoom(tx, { id: group.id, businessId: owner!.businessId, maxMembers: group.maxMembers });
 
       const [membership] = existingMembership
         ? await tx.update(groupMembers)
@@ -246,6 +252,10 @@ export class GroupsService {
     const group = await this.get(userId, groupId);
     await this.businessPolicy.requireRole(userId, group.business.id, ["owner", "admin", "staff"]);
     const status = dto.status ?? group.status;
+    const running = (value: string) => (RUNNING_STATUSES as readonly string[]).includes(value);
+    if (running(status) && !running(group.status)) {
+      await assertCanRunAnotherCircle(this.db, group.business.id, group.id);
+    }
     // Archiving, and bringing a circle back from the archive, is for owners
     // and admins, as with POST /groups/:id/archive.
     if (status !== group.status && (status === "archived" || group.status === "archived")) {
@@ -331,8 +341,9 @@ export class GroupsService {
     const existing = await this.db.query.groupMembers.findFirst({
       where: and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, dto.userId)),
     });
+    if (existing?.status === "active") throw new ConflictException({ code: "MEMBER_EXISTS", message: "User is already a member." });
+    await assertCircleHasRoom(this.db, { id: group.id, businessId: group.business.id, maxMembers: group.maxMembers });
     if (existing) {
-      if (existing.status === "active") throw new ConflictException({ code: "MEMBER_EXISTS", message: "User is already a member." });
       const [reactivated] = await this.db
         .update(groupMembers)
         .set({ status: "active", role: dto.role ?? "member" })
