@@ -94,6 +94,13 @@ Billing is off until the server has a Paystack secret key. Without it, the Subsc
 
 A plan only switches on after the server confirms the charge with Paystack (or receives it through the signed webhook) for exactly the plan's price.
 
+### Help & support
+
+Support requests sent from Help & support are stored in AjoFlow; the person who sent one sees replies there and in Notifications. Set these in the Vercel **server** environment:
+
+- `SUPPORT_ADMIN_EMAILS`: comma-separated emails of AjoFlow's support team. Those accounts get a Support inbox (`/help/inbox`) to read, reply to and resolve everyone's requests, and are notified of new ones. Their replies are signed "AjoFlow Support".
+- `SUPPORT_EMAIL` and `SUPPORT_WHATSAPP` (e.g. `+234 800 000 0000`): shown on the page as ways to reach support. Each is hidden until it's set.
+
 ### Utilities
 
 This Turborepo has some additional tools already setup for you:

@@ -10,6 +10,7 @@ import { ContributionsModule } from "./contributions/contributions.module.js";
 import { PayoutsModule } from "./payouts/payouts.module.js";
 import { NotificationsModule } from "./notifications/notifications.module.js";
 import { BillingModule } from "./billing/billing.module.js";
+import { SupportModule } from "./support/support.module.js";
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { BillingModule } from "./billing/billing.module.js";
     PayoutsModule,
     NotificationsModule,
     BillingModule,
+    SupportModule,
   ],
   controllers: [AppController],
   providers: [AppService],

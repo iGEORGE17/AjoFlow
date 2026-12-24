@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  boolean,
   customType,
   date,
   index,
@@ -383,6 +384,49 @@ export const subscriptionPayments = pgTable("subscription_payments", {
 }).enableRLS();
 
 /**
+ * Support requests from the Help & support page. Each is a thread of
+ * messages between the person who asked and AjoFlow's support team (the
+ * accounts listed in SUPPORT_ADMIN_EMAILS).
+ */
+export const supportTickets = pgTable(
+  "support_tickets",
+  {
+    id: id(),
+    /** Short public number, e.g. SUP-4F2A9C. */
+    reference: varchar({ length: 16 }).notNull().unique(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topic: varchar({ length: 24, enum: ["contributions", "payouts", "billing", "account", "other"] }).notNull(),
+    subject: varchar({ length: 160 }).notNull(),
+    status: varchar({ length: 16, enum: ["open", "answered", "resolved"] })
+      .notNull()
+      .default("open"),
+    lastMessageAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId), index().on(t.status)],
+).enableRLS();
+
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: id(),
+    ticketId: uuid()
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: "cascade" }),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Written by the support team rather than the person who asked. */
+    fromSupport: boolean().notNull().default(false),
+    body: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.ticketId)],
+).enableRLS();
+
+/**
  * Notification categories a user has turned off ("payments", "dues",
  * "payouts", "members"). Muted categories are left out of their feed.
  */
@@ -451,6 +495,16 @@ export const contributionRecordsRelations = relations(contributionRecords, ({ on
 export const payoutSchedulesRelations = relations(payoutSchedules, ({ one }) => ({
   group: one(groups, { fields: [payoutSchedules.groupId], references: [groups.id] }),
   member: one(users, { fields: [payoutSchedules.memberId], references: [users.id] }),
+}));
+
+export const supportTicketsRelations = relations(supportTickets, ({ one, many }) => ({
+  user: one(users, { fields: [supportTickets.userId], references: [users.id] }),
+  messages: many(supportMessages),
+}));
+
+export const supportMessagesRelations = relations(supportMessages, ({ one }) => ({
+  ticket: one(supportTickets, { fields: [supportMessages.ticketId], references: [supportTickets.id] }),
+  author: one(users, { fields: [supportMessages.authorId], references: [users.id] }),
 }));
 
 export const payoutRecordsRelations = relations(payoutRecords, ({ one }) => ({

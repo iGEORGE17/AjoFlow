@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { and, desc, eq, gte, inArray, lte, ne, or, type SQL } from "drizzle-orm";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import { syncDues } from "../contributions/dues-sync.js";
 import { todayInLagos } from "../contributions/next-due-date.js";
+import { supportAdminEmails } from "../support/support.service.js";
 import { type Database, InjectDb } from "../database/database.module.js";
 import {
   businessMemberships,
@@ -16,6 +18,8 @@ import {
   notificationPreferences,
   notificationReads,
   payoutRecords,
+  supportMessages,
+  supportTickets,
   payoutSchedules,
   users,
 } from "../database/schema.js";
@@ -32,7 +36,7 @@ import {
 // recorded, a payout they sent) are left out: organizers record every payment,
 // and listing their own work would bury the alerts that need them.
 
-export type NotificationCategory = "Contributions" | "Payouts" | "Members";
+export type NotificationCategory = "Contributions" | "Payouts" | "Members" | "Support";
 
 export interface NotificationItem {
   /** Stable id: the kind of event and the record it is about. */
@@ -103,7 +107,10 @@ const people = (names: string[]) =>
 
 @Injectable()
 export class NotificationsService {
-  constructor(@InjectDb() private readonly db: Database) {}
+  constructor(
+    @InjectDb() private readonly db: Database,
+    private readonly config: ConfigService,
+  ) {}
 
   async list(userId: string): Promise<{ items: NotificationItem[]; unreadCount: number }> {
     const now = new Date();
@@ -536,6 +543,65 @@ export class NotificationsService {
       );
     }
 
+    drafts.push(...(await this.supportDrafts(userId, since)));
+
     return drafts.filter((draft) => draft.occurredAt >= since);
+  }
+
+  /**
+   * Support: replies from the team on the user's own requests and, for the
+   * support team, new requests and follow-ups from everyone else.
+   */
+  private async supportDrafts(userId: string, since: Date): Promise<Draft[]> {
+    const author = alias(users, "author");
+    const base = this.db
+      .select({
+        id: supportMessages.id,
+        ticketId: supportTickets.id,
+        reference: supportTickets.reference,
+        subject: supportTickets.subject,
+        ownerId: supportTickets.userId,
+        fromSupport: supportMessages.fromSupport,
+        body: supportMessages.body,
+        createdAt: supportMessages.createdAt,
+        ticketCreatedAt: supportTickets.createdAt,
+        authorName: author.fullName,
+        authorId: supportMessages.authorId,
+      })
+      .from(supportMessages)
+      .innerJoin(supportTickets, eq(supportTickets.id, supportMessages.ticketId))
+      .innerJoin(author, eq(author.id, supportMessages.authorId));
+    const admins = supportAdminEmails(this.config);
+    const me = admins.size
+      ? await this.db.query.users.findFirst({ columns: { email: true }, where: eq(users.id, userId) })
+      : undefined;
+    const isSupportTeam = Boolean(me?.email && admins.has(me.email.toLowerCase()));
+
+    const rows = await base
+      .where(and(
+        gte(supportMessages.createdAt, since),
+        ne(supportMessages.authorId, userId),
+        isSupportTeam
+          ? or(eq(supportTickets.userId, userId), eq(supportMessages.fromSupport, false))
+          : and(eq(supportTickets.userId, userId), eq(supportMessages.fromSupport, true)),
+      ))
+      .orderBy(desc(supportMessages.createdAt))
+      .limit(LIMIT);
+    const preview = (text: string) => (text.length > 140 ? `${text.slice(0, 137)}…` : text);
+    return rows.map((row) => {
+      const mine = row.ownerId === userId;
+      // The opening message is written in the same transaction as its request.
+      const opening = row.createdAt.getTime() === row.ticketCreatedAt.getTime();
+      return {
+        key: `${mine ? "support-reply" : "support-message"}:${row.id}`,
+        category: "Support" as const,
+        title: mine
+          ? `AjoFlow Support replied to ${row.reference}`
+          : opening ? `New support request ${row.reference}` : `${row.authorName} replied on ${row.reference}`,
+        message: mine ? preview(row.body) : `${row.authorName}: ${preview(opening ? row.subject : row.body)}`,
+        occurredAt: row.createdAt,
+        href: `/help/request?id=${row.ticketId}`,
+      };
+    });
   }
 }
