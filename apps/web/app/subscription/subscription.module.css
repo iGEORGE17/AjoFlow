@@ -57,3 +57,34 @@
 
 @media (max-width: 1000px) { .planGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .planCard:last-child { grid-column: 1 / -1; } }
 @media (max-width: 660px) { .pageHeading { align-items: flex-start; flex-direction: column; } .planGrid { grid-template-columns: 1fr; } .planCard:last-child { grid-column: auto; } .planCard { padding: 17px; } .dialogActions { flex-direction: column-reverse; } .dialogActions button { width: 100%; } }
+
+.noticeError { border-color: #f0d6d6; color: #8c3030; background: #fdf1f1; }
+.headingSide { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.businessPicker { position: relative; display: inline-flex; }
+.businessPicker select { height: 34px; padding: 0 30px 0 11px; border: 1px solid #dbe8df; border-radius: 999px; appearance: none; color: #26362d; background: #fff; font: inherit; font-size: 11px; font-weight: 600; }
+.businessPicker svg { position: absolute; top: 10px; right: 11px; width: 14px; height: 14px; color: #77847c; pointer-events: none; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.loading { color: #66736c; font-size: 12px; }
+.errorText { margin: 0; color: #a83232; font-size: 11px; }
+.warning { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid #f1dfba; border-radius: 10px; color: #73521a; background: #fdf7ea; }
+.warning svg { width: 17px; height: 17px; flex: 0 0 auto; margin-top: 1px; }
+.warning p { margin: 0; font-size: 12px; line-height: 1.55; }
+.usageCard { padding: 18px 20px; border: 1px solid #e1e8e2; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgb(22 42 30 / 3%); }
+.usageCard h2 { margin: 0 0 14px; color: #1d2923; font-size: 13px; font-weight: 680; }
+.usageGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.usageItem { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.usageTop { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.usageTop span { color: #5d6b63; font-size: 11px; font-weight: 600; }
+.usageTop strong { color: #1d2923; font-size: 13px; font-variant-numeric: tabular-nums; }
+.usageTrack { display: block; height: 8px; overflow: hidden; border-radius: 999px; background: #edf1ee; }
+.usageTrack i { display: block; height: 100%; border-radius: 999px; background: #1e5142; }
+.usageTrack .usageFull { background: #c69235; }
+.usageTrack .usageOver { background: #b14b43; }
+.usageNote { margin: 0; color: #7b8780; font-size: 10px; line-height: 1.5; }
+.currentBadge { flex: 0 0 auto; padding: 4px 8px; border-radius: 999px; color: #185a3d; background: #e6f4ee; font-size: 9px; font-weight: 700; }
+.planNote { margin-top: 8px; color: #7b8780; font-size: 10px; line-height: 1.45; text-align: center; }
+.failedStatus { display: inline-flex; align-items: center; gap: 5px; color: #8c3030; font-size: 10px; font-weight: 600; }
+.failedStatus svg { width: 13px; height: 13px; }
+.reference { color: #7b8780; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.primaryButton:disabled,.secondaryButton:disabled,.cancelButton:disabled { cursor: default; opacity: .55; }
+@media (max-width: 720px) { .usageGrid { grid-template-columns: 1fr; gap: 16px; } .headingSide { justify-content: flex-start; } }

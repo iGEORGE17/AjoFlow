@@ -23,6 +23,7 @@ import {
 import styles from "./workspace-shell.module.css";
 import { getUserInitials, useAuth } from "./auth-provider";
 import { badgeText, useUnreadNotificationCount } from "../lib/notifications";
+import { usePlanLabel } from "../lib/billing";
 
 type WorkspaceSection = "Overview" | "My Groups" | "Members" | "Contributions" | "Payouts" | "Transactions" | "Reports" | "Notifications" | "Subscription" | "Settings" | "Help & support";
 
@@ -68,6 +69,7 @@ export default function WorkspaceShell({
 }: WorkspaceShellProps) {
   const { user, logout } = useAuth();
   const unreadCount = useUnreadNotificationCount();
+  const planLabel = usePlanLabel();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const initials = getUserInitials(user?.fullName ?? "");
@@ -129,7 +131,7 @@ export default function WorkspaceShell({
         <div className={styles.sidebarBottom}>
           <div className={styles.planCard}>
             <span className={styles.planIcon}><FiShield aria-hidden="true" /></span>
-            <span className={styles.planName}><strong>Starter Plan · Free</strong><small>Workspace plan</small></span>
+            <span className={styles.planName}><strong>{planLabel.name}</strong><small>{planLabel.detail}</small></span>
             <Link href="/subscription" onClick={() => setSidebarOpen(false)}>Manage plan <FiArrowUpRight aria-hidden="true" /></Link>
           </div>
           <div className={styles.profileRow}>

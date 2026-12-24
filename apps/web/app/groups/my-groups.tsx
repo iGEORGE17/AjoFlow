@@ -45,6 +45,7 @@ import {
 } from "../../lib/membership";
 import { apiFetch } from "../../lib/api-fetch";
 import { badgeText, useUnreadNotificationCount } from "../../lib/notifications";
+import { usePlanLabel } from "../../lib/billing";
 
 type GroupStatus = "Draft" | "Active" | "Paused" | "Completed" | "Archived";
 type GroupType =
@@ -183,6 +184,7 @@ const statusOptions: Array<GroupStatus | "All statuses"> = [
 function MyGroups() {
   const { user, logout } = useAuth();
   const unreadCount = useUnreadNotificationCount();
+  const planLabel = usePlanLabel();
   const [groups, setGroups] = useState<SavingsGroup[]>([]);
   const [memberships, setMemberships] = useState<ApiMembership[]>([]);
   const [joinedDetails, setJoinedDetails] = useState<Record<string, JoinedDetails>>({});
@@ -480,7 +482,7 @@ function MyGroups() {
         <div className={styles.sidebarBottom}>
           <div className={styles.planCard}>
             <div className={styles.planIcon}><FiShield aria-hidden="true" /></div>
-            <div><strong>Professional Plan</strong><small>Workspace plan</small></div>
+            <div><strong>{planLabel.name}</strong><small>{planLabel.detail}</small></div>
             <Link href="/subscription" onClick={() => setSidebarOpen(false)}>Manage plan <FiArrowUpRight aria-hidden="true" /></Link>
           </div>
           <div className={styles.profileRow}>
