@@ -5,7 +5,7 @@ import { JwtAuthGuard } from "./jwt-auth.guard.js";
 import { LoginDto } from "./dto/login.dto.js";
 import { RegisterDto } from "./dto/register.dto.js";
 import { RefreshDto } from "./dto/refresh.dto.js";
-import { ChangePasswordDto, CurrentSessionDto, DeactivateAccountDto, UpdateProfileDto } from "./dto/account.dto.js";
+import { ChangePasswordDto, CurrentSessionDto, DeactivateAccountDto, ForgotPasswordDto, ResetPasswordDto, UpdateProfileDto } from "./dto/account.dto.js";
 
 @Controller({ path: "auth", version: "1" })
 export class AuthController {
@@ -33,6 +33,27 @@ export class AuthController {
   @Version("1")
   logout(@Body() dto: RefreshDto) {
     return this.auth.logout(dto.refreshToken);
+  }
+
+  /** Public: whether reset emails are available, and support contacts otherwise. */
+  @Get("password/reset-options")
+  @Version("1")
+  passwordResetOptions() {
+    return this.auth.passwordResetOptions();
+  }
+
+  @Post("password/forgot")
+  @Version("1")
+  @HttpCode(200)
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.auth.requestPasswordReset(dto.identifier);
+  }
+
+  @Post("password/reset")
+  @Version("1")
+  @HttpCode(200)
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.auth.resetPassword(dto.token, dto.newPassword);
   }
 
   @Get("me")

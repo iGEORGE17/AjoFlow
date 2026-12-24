@@ -101,6 +101,18 @@ Support requests sent from Help & support are stored in AjoFlow; the person who 
 - `SUPPORT_ADMIN_EMAILS`: comma-separated emails of AjoFlow's support team. Those accounts get a Support inbox (`/help/inbox`) to read, reply to and resolve everyone's requests, and are notified of new ones. Their replies are signed "AjoFlow Support".
 - `SUPPORT_EMAIL` and `SUPPORT_WHATSAPP` (e.g. `+234 800 000 0000`): shown on the page as ways to reach support. Each is hidden until it's set.
 
+### Sign-in protection and password reset
+
+Five wrong passwords for one account within 15 minutes pause sign-in for that account until the window passes; a successful sign-in or a password reset clears the count. Wrong current passwords while signed in (changing the password, deactivating) are limited the same way, and an account can be sent three reset emails an hour. Limits are counted per account in the database (`auth_attempts`), not per IP: requests reach the API through the web app's proxy, so many people can share an address.
+
+"Forgot password?" emails a one-time link that expires after an hour (only its hash is stored); using it signs out every session. It's switched off, with the page pointing people to support instead, until these are set in the Vercel **server** environment:
+
+- `RESEND_API_KEY`: from [Resend](https://resend.com), after verifying the domain you send from.
+- `EMAIL_FROM`: e.g. `AjoFlow <no-reply@yourdomain.com>`, on that verified domain.
+- `APP_URL`: the web app's address, e.g. `https://ajoflow.example.com`. Reset links are built from it, never from the request.
+
+Accounts that signed up with only a phone number can't get a reset email; support can help them.
+
 ### Utilities
 
 This Turborepo has some additional tools already setup for you:

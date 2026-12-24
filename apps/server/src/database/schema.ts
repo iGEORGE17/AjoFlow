@@ -67,6 +67,37 @@ export const refreshTokens = pgTable("refresh_tokens", {
   createdAt: createdAt(),
 }).enableRLS();
 
+/**
+ * Sign-in and password-reset attempts, kept briefly so repeated failures for
+ * one account can be slowed down. Stored in the database because serverless
+ * instances don't share memory.
+ */
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    id: id(),
+    /** What was attempted, e.g. "login" or "reset-request". */
+    scope: varchar({ length: 24 }).notNull(),
+    /** The normalized email, phone or user id it was for. */
+    subject: varchar({ length: 254 }).notNull(),
+    succeeded: boolean().notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.scope, t.subject, t.createdAt)],
+).enableRLS();
+
+/** One-time password reset links; only a hash of each token is stored. */
+export const passwordResets = pgTable("password_resets", {
+  id: id(),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: varchar({ length: 64 }).notNull().unique(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  usedAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+}).enableRLS();
+
 export const businesses = pgTable("businesses", {
   id: id(),
   name: varchar({ length: 160 }).notNull(),

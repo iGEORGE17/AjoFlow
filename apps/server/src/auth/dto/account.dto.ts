@@ -49,3 +49,21 @@ export class DeactivateAccountDto {
   @IsString()
   refreshToken?: string;
 }
+
+export class ForgotPasswordDto {
+  /** The email (or phone) the person signs in with. */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(254)
+  identifier!: string;
+}
+
+export class ResetPasswordDto {
+  @Matches(/^[a-f0-9]{64}$/, { message: "That reset link isn’t valid." })
+  token!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(200)
+  newPassword!: string;
+}
