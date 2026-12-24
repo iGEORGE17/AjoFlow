@@ -9,6 +9,7 @@ import {
   FiCheck,
   FiCheckCircle,
   FiDollarSign,
+  FiLifeBuoy,
   FiRefreshCw,
   FiSearch,
   FiUserPlus,
@@ -31,16 +32,18 @@ import styles from "./notifications.module.css";
 type CategoryFilter = "All" | NotificationCategory;
 type LoadState = "loading" | "ready" | "error";
 
-const categories: CategoryFilter[] = ["All", "Contributions", "Payouts", "Members"];
+const categories: CategoryFilter[] = ["All", "Contributions", "Payouts", "Members", "Support"];
 const categoryStyles: Record<NotificationCategory, string | undefined> = {
   Contributions: styles.iconContributions,
   Payouts: styles.iconPayouts,
   Members: styles.iconMembers,
+  Support: styles.iconSystem,
 };
 
 function CategoryIcon({ category }: { category: NotificationCategory }) {
   if (category === "Contributions") return <FiDollarSign aria-hidden="true" />;
   if (category === "Payouts") return <FiCalendar aria-hidden="true" />;
+  if (category === "Support") return <FiLifeBuoy aria-hidden="true" />;
   return <FiUserPlus aria-hidden="true" />;
 }
 

@@ -6,7 +6,7 @@ import { apiFetch } from "./api-fetch";
 // notifications page all show the same number, and marking something read
 // updates every one of them.
 
-export type NotificationCategory = "Contributions" | "Payouts" | "Members";
+export type NotificationCategory = "Contributions" | "Payouts" | "Members" | "Support";
 
 export type NotificationItem = {
   key: string;

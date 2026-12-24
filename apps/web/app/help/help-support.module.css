@@ -85,3 +85,21 @@
 @media (max-width: 1050px) { .topicGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .contentGrid { grid-template-columns: minmax(0, 1fr); } .supportColumn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 @media (max-width: 640px) { .helpPage { gap: 15px; padding: 18px 12px 26px; } .hero { min-height: 190px; gap: 15px; padding: 20px 17px; } .hero h1 { font-size: 25px; } .hero p { font-size: 10px; } .heroSearch { min-height: 41px; } .topicGrid { gap: 8px; } .topicCard { min-height: 144px; gap: 8px; padding: 12px; } .topicTitle { align-items: flex-start; font-size: 10px; } .topicDescription { font-size: 9px; } .contentGrid { gap: 12px; } .faqCard,.contactCard { padding: 14px; } .supportColumn { display: flex; } .ticketRow { flex-wrap: wrap; } .ticketCopy { flex-basis: calc(100% - 50px); } .resolvedBadge { margin-left: 39px; } }
 @media (prefers-reduced-motion: reduce) { .topicCard,.faqItem summary svg { transition: none; } }
+
+.inboxBanner { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border: 1px solid #cfe5d7; border-radius: 11px; color: #1e5142; background: #f1f8f3; text-decoration: none; }
+.inboxBanner > svg { width: 18px; height: 18px; flex: 0 0 auto; }
+.inboxBanner span { display: flex; flex: 1; flex-direction: column; gap: 3px; }
+.inboxBanner strong { font-size: 12px; }
+.inboxBanner small { color: #5c7065; font-size: 10px; }
+.inboxBanner:hover { background: #e8f4ec; }
+.requestFormFirst { margin-top: 0; padding-top: 0; border-top: 0; }
+.requestError { display: flex; margin: 0; color: #a83232; font-size: 10px; }
+.sendButton:disabled { cursor: default; opacity: .6; }
+.ticketCard a.ticketRow { color: inherit; text-decoration: none; border-top: 1px solid #eff2ef; }
+.ticketCard a.ticketRow:hover { background: #f8fbf9; }
+.statusBadge { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 999px; color: #59685f; background: #edf1ee; font-size: 8px; font-weight: 630; }
+.statusBadge svg { width: 11px; height: 11px; }
+.status_open { color: #73521a; background: #fdf4e3; }
+.status_answered { color: #425b70; background: #edf3f7; }
+.status_resolved { color: #286241; background: #e6f4ee; }
+.inboxBanner:focus-visible,.ticketCard a.ticketRow:focus-visible { outline: 3px solid rgb(30 81 66 / 30%); outline-offset: 2px; }
